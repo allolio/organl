@@ -14,7 +14,8 @@ typedef Membrane Entity; // A stand-in [BF: a stand-in for what?]
 
 #include "blockparser.hpp"
 #include "checkqg1.hpp"
-
+#include <filesystem>             // to make "output/" directory to store outputs 
+namespace fs = std::filesystem;   // !!   use -std=c++17 flag    !!
 #include "simulation.hpp"
 #include "monte_carlo.hpp"
 #include "combomove.hpp"

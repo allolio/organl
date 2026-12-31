@@ -173,7 +173,7 @@ public:
             
             
             
-            for(int k=0;k!=3;k++) memcpy(*(((double**) modprop[i]->content)+k) ,&newall[k*3],3*sizeof(double)); // Normals Updated through Mesh directly.
+            for(int k=0;k!=3;k++) memcpy(*(((double**) modprop[i]->content)+k) ,&newall[k*3],3*sizeof(ttype)); // Normals Updated through Mesh directly.
             
             //triple *nv=&((Vertex *) normal->parent)->norm;
            // Build All Normal Vectors;
@@ -187,7 +187,7 @@ public:
             if(!allowed)
             {
                for(int k=0;k!=6;k++)
-               memcpy(*(((double**) modprop[i]->content)+k),&oldall[k*3],3*sizeof(double));             
+               memcpy(*(((double**) modprop[i]->content)+k),&oldall[k*3],3*sizeof(ttype));             
                if(retcon<10) {retcon++; goto retry;}
             }
             else 
@@ -231,7 +231,7 @@ public:
             {
           
                for(int k=0;k!=6;k++)
-               memcpy(*(((double**) modprop[i]->content)+k),&oldall[k*3],3*sizeof(double));
+               memcpy(*(((double**) modprop[i]->content)+k),&oldall[k*3],3*sizeof(ttype));
 
              // doublemod[i].first->update();
 

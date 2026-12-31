@@ -1,6 +1,5 @@
 #pragma once
 
-
 #define INVALID_BULK -1
 
 struct GeoControl {

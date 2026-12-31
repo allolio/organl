@@ -52,6 +52,13 @@ class Energy : public GeoControl
         virtual double evalGradient (PropertiedFace *f, int p)=0;
 
         virtual double computeTotalEnergy()=0;
+        
+        virtual double elam(int j,double faceincr, double meshval)
+        { 
+            
+                double Tdx = meshval -defaults[j]; // Potential for Error here!
+                return lambdas[j] * faceincr * (0.5 * faceincr + Tdx);
+        }
 
  //       virtual vector<Coefficient> giveGradSpecificCoeffs(void){vector<Coefficient> mon;return mon;}
 
@@ -69,7 +76,7 @@ class HelfrichEnergy : public Energy
         {
             HelfE e(f);
             double kappa= f->GetProperty("kappa");
-            return fi.Gauss7PointSub(&e)*kappa/2.0;
+            return fi.LG7(&e)*kappa/2.0;
         }
         
         double deep_eval(PropertiedFace *f, bool trye=false)
@@ -91,7 +98,7 @@ class HelfrichEnergy : public Energy
         double evalGradient(PropertiedFace *f, int p)
         {
             dInt h(f,p,f->GetProperty("kappa"));
-            return fi.Gauss7PointSub(&h);
+            return fi.LG7(&h);
         };  
         
       
@@ -215,7 +222,7 @@ class ConstraintHelfrichEnergy : public HelfrichEnergy
     
             double kappa= f->GetProperty("kappa");
             
-            double Hint = fi.Gauss7PointSub(&e);
+            double Hint = fi.LG7(&e);
             //double Vint = fi.Gauss7Point(&v);
             //double Aint = fi.Gauss7Point(&a);
 
@@ -259,7 +266,7 @@ class ConstraintHelfrichEnergy : public HelfrichEnergy
         double evalGradient(PropertiedFace *f, int p)
         {
             dInt h(f,p,f->GetProperty("kappa") , lambdas[1], lambdas[0], *V, defaults[1], *A, defaults[0]);
-            return fi.Gauss7PointSub(&h);
+            return fi.LG7(&h);
         };
 
         double computeTotalEnergy()
@@ -381,7 +388,7 @@ class ConstraintHelfrichEnergy : public HelfrichEnergy
             double Ka=f->GetProperty("Ka");
             if(A0==0) {f->SetProperty("A0",Are);A0=Are;};
            // cout << "A0: " << A0 << "Area " << Are << "Elastic E " << 0.5*Ka*(A0-Are)*(A0-Are) << endl;
-            double Hint = fi.Gauss7PointSub(&e);
+            double Hint = fi.LG7(&e);
             //double Vint = fi.Gauss7Point(&v);
             //double Aint = fi.Gauss7Point(&a);
 
@@ -464,7 +471,7 @@ class ConstraintHelfrichEnergy : public HelfrichEnergy
             double Ka=f->GetProperty("Ka");
             if(A0==0) {f->SetProperty("A0",Are);A0=Are;};
            // cout << "A0: " << A0 << "Area " << Are << "Elastic E " << 0.5*Ka*(A0-Are)*(A0-Are) << endl;
-            double Hint = fi.Gauss7PointSub(&e);
+            double Hint = fi.LG7(&e);
             //double Vint = fi.Gauss7Point(&v);
             //double Aint = fi.Gauss7Point(&a);
 
@@ -613,7 +620,7 @@ class ConstraintHelfrichEnergy : public HelfrichEnergy
             double kappa= f->GetProperty("kappa");
          //   if(A0==0) {f->SetProperty("A0",Are);A0=Are;};
            // cout << "A0: " << A0 << "Area " << Are << "Elastic E " << 0.5*Ka*(A0-Are)*(A0-Are) << endl;
-            double Hint = fi.Gauss7PointSub(&e);
+            double Hint = fi.LG7(&e);
           //  double Vint = fi.Gauss7Point(&v);
             //double Aint = fi.Gauss7Point(&a);
             f->SetProperty("Try_Area",Are); // For correct penalty.
@@ -695,7 +702,7 @@ class ConstraintHelfrichEnergy : public HelfrichEnergy
             double Ka=f->GetProperty("Ka");
          //   if(A0==0) {f->SetProperty("A0",Are);A0=Are;};
            // cout << "A0: " << A0 << "Area " << Are << "Elastic E " << 0.5*Ka*(A0-Are)*(A0-Are) << endl;
-            double Hint = fi.Gauss7PointSub(&e);
+            double Hint = fi.LG7(&e);
           //  double Vint = fi.Gauss7Point(&v);
             //double Aint = fi.Gauss7Point(&a);
 
@@ -839,12 +846,287 @@ class DCADEHelfrichEnergy : public HelfrichEnergy
         double evalGradient(PropertiedFace *f, int p)
         {
           //  dInt h(f,p,f->GetProperty("kappa") , lambdas[1], lambdas[0], *V, defaults[1], *A, defaults[0]);
-            return 0; //fi.Gauss7PointSub(&h);
+            return 0; //fi.LG7(&h);
         };
 
         double computeTotalEnergy()
         {
             return 0.5*lambdas[1]*(*V - defaults[1])*(*V - defaults[1]) + 0.5*lambdas[0]*(*A - defaults[0])*(*A - defaults[0])+0.5*lambdas[2]*(*M - defaults[2])*(*M - defaults[2]);
+        }
+      
+     
+            PropertiedFace *ngt;
+            int param;
+            double kappa;
+            double lVol;
+            double lSur;
+            double volume;
+            double initialVolume;
+            double area;
+            double initialArea;
+        };
+        
+
+class DCHSphereEnergy : public HelfrichEnergy
+{
+    public:
+        DCHSphereEnergy () {E0=INVALID_BULK; 
+            /*lambdaVol=1e-18, lambdaSur=1e-10;*/ init=false;lambdas.resize(3); defaults.resize(2);
+            defaults[0]=INVALID_BULK;defaults[1]=INVALID_BULK; //defaults[2]=INVALID_BULK;
+            lambdas[0]=LAMBDA_DEFAULT; lambdas[1]=LAMBDA_DEFAULT; lambdas[2]=155;
+            
+        }
+        class Spherepot : public Funct
+        {
+        public:
+        Spherepot(PropertiedFace *nga, double rm)
+        {
+        ngt = nga;
+        rsq=rm;
+        }
+        double rsq;
+
+        double doit(double eta,double xi)
+        {
+        triple pos=ngt->eval(eta,xi);
+       // cout << rsq << endl;
+        
+        
+        if(pos*pos > rsq*rsq)
+        {
+         double r=pos.abs();
+      //                cout << r << " " << rsq  << endl;
+ 
+        return (r-rsq)*(r-rsq)/(pos*pos)*12000;
+        }
+// cout << ngt->GetProperty("kappa");
+        return 0.0;
+        }
+        PropertiedFace *ngt;
+        };
+        
+        double *V;
+        double *A;
+        double rem;
+//        double V0;
+ //       double A0;
+     
+        void initializeValues(PropertyMap &tpm)
+        {
+            if(!init)
+            {
+            Property &p=tpm.GetProperty("MembG",0);
+            if(p.state==MEMBP_LAZY) p.update();
+            A=p.content;
+            cout << "Volume ?" << endl;
+            Property &l=tpm.GetProperty("MembG",1);
+            if(l.state==MEMBP_LAZY) l.update();
+            V=l.content;
+            if(defaults[1]==INVALID_BULK) defaults[1]=*V;
+            if(defaults[0]==INVALID_BULK) defaults[0]=*A;
+            }
+            init=true;
+        }
+
+        double eval(PropertiedFace *f)
+        {
+            HelfE e(f);    
+            //dA a(f);
+            //dV v(f);
+            Spherepot psph(f,lambdas[2]);
+            double Pot=fi.Gauss7Point(&psph);
+            double kappa= f->GetProperty("kappa");
+            double Are=Area(f);
+            double Hint = fi.LG7(&e);
+          //  cout << Pot << endl;
+            //double Vint = fi.Gauss7Point(&v);
+            //double Aint = fi.Gauss7Point(&a);
+            double A0=f->GetProperty("A0");
+            double Ka=f->GetProperty("Ka");
+            if(A0==0) {f->SetProperty("A0",Are);A0=Are;};
+            //return Hint*kappa + Vint*lambdaVol*(V - V0)*(V - V0) + Aint*lambdaSur*(A - A0)*(A - A0);
+            return Hint*kappa*0.5+Ka*(A0-Are)*(A0-Are)+Pot*Are;
+        }
+        
+        void deep_props(vector<string> *obs, vector<int> *ind)
+        {
+            if(!obs->empty()) obs->clear(); if(!ind->empty()) ind->clear();
+            obs->push_back("Area");
+            obs->push_back("Volume");
+            ind->push_back(0);
+            ind->push_back(1);
+        }
+        
+        double deep_eval(PropertiedFace *f, bool trye=false)
+        {
+            double Volu=VIncr(f); // TODO Put all increments into one
+            double Are=Area(f);
+            double energy= eval(f);
+
+            if(trye)
+            {
+           f->SetProperty("Try_Energy",energy);
+           f->SetProperty("Try_Volume",Volu);
+  //         cout << Vol << " "<< f->GetProperty("Try_Volume") << endl;
+ 
+           f->SetProperty("Try_Area",Are);
+           }
+            else
+            {
+           f->SetProperty("Energy",energy);
+           f->SetProperty("Volume",Volu);
+//                  cout << Vol << " "<< f->GetProperty("Volume") << endl;
+           f->SetProperty("Area",Are);
+            }
+          return energy;
+        }
+        
+        double evalGradient(PropertiedFace *f, int p)
+        {
+          //  dInt h(f,p,f->GetProperty("kappa") , lambdas[1], lambdas[0], *V, defaults[1], *A, defaults[0]);
+            return 0; //fi.LG7(&h);
+        };
+
+        double computeTotalEnergy()
+        {
+            return 0.5*lambdas[1]*(*V - defaults[1])*(*V - defaults[1]) + 0.5*lambdas[0]*(*A - defaults[0])*(*A - defaults[0]);
+        }
+      
+     
+            PropertiedFace *ngt;
+            int param;
+            double kappa;
+            double lVol;
+            double lSur;
+            double volume;
+            double initialVolume;
+            double area;
+            double initialArea;
+        };
+        
+class DCHCylinderEnergy : public HelfrichEnergy
+{
+    public:
+        DCHCylinderEnergy () {E0=INVALID_BULK; 
+            /*lambdaVol=1e-18, lambdaSur=1e-10;*/ init=false;lambdas.resize(3); defaults.resize(2);
+            defaults[0]=INVALID_BULK;defaults[1]=INVALID_BULK; //defaults[2]=INVALID_BULK;
+            lambdas[0]=LAMBDA_DEFAULT; lambdas[1]=LAMBDA_DEFAULT; lambdas[2]=155;
+            
+        }
+        class Cylpot : public Funct
+        {
+        public:
+        Cylpot(PropertiedFace *nga, double rm)
+        {
+        ngt = nga;
+        rsq=rm;
+        }
+        double rsq;
+
+        double doit(double eta,double xi)
+        {
+        triple pos=ngt->eval(eta,xi);
+       // cout << rsq << endl;
+        
+        
+        if(pos.x*pos.x+pos.z*pos.z > rsq*rsq)
+        {
+         double r=sqrt(pos.x*pos.x+pos.z*pos.z);
+      //                cout << r << " " << rsq  << endl;
+ 
+        return (r-rsq)*(r-rsq)/(rsq*rsq)*12000;
+        }
+// cout << ngt->GetProperty("kappa");
+        return 0.0;
+        }
+        PropertiedFace *ngt;
+        };
+        
+        double *V;
+        double *A;
+        double rem;
+//        double V0;
+ //       double A0;
+     
+        void initializeValues(PropertyMap &tpm)
+        {
+            if(!init)
+            {
+            Property &p=tpm.GetProperty("MembG",0);
+            if(p.state==MEMBP_LAZY) p.update();
+            A=p.content;
+            cout << "Volume ?" << endl;
+            Property &l=tpm.GetProperty("MembG",1);
+            if(l.state==MEMBP_LAZY) l.update();
+            V=l.content;
+            if(defaults[1]==INVALID_BULK) defaults[1]=*V;
+            if(defaults[0]==INVALID_BULK) defaults[0]=*A;
+            }
+            init=true;
+        }
+
+        double eval(PropertiedFace *f)
+        {
+            HelfE e(f);    
+            //dA a(f);
+            //dV v(f);
+            Cylpot pcyl(f,lambdas[2]);
+            double Pot=fi.Gauss7Point(&pcyl);
+            double kappa= f->GetProperty("kappa");
+            double Are=Area(f);
+            double Hint = fi.LG7(&e);
+          //  cout << Pot << endl;
+            //double Vint = fi.Gauss7Point(&v);
+            //double Aint = fi.Gauss7Point(&a);
+            double A0=f->GetProperty("A0");
+            double Ka=f->GetProperty("Ka");
+            if(A0==0) {f->SetProperty("A0",Are);A0=Are;};
+            //return Hint*kappa + Vint*lambdaVol*(V - V0)*(V - V0) + Aint*lambdaSur*(A - A0)*(A - A0);
+            return Hint*kappa*0.5+Ka*(A0-Are)*(A0-Are)+Pot*Are;
+        }
+        
+        void deep_props(vector<string> *obs, vector<int> *ind)
+        {
+            if(!obs->empty()) obs->clear(); if(!ind->empty()) ind->clear();
+            obs->push_back("Area");
+            obs->push_back("Volume");
+            ind->push_back(0);
+            ind->push_back(1);
+        }
+        
+        double deep_eval(PropertiedFace *f, bool trye=false)
+        {
+            double Volu=VIncr(f); // TODO Put all increments into one
+            double Are=Area(f);
+            double energy= eval(f);
+
+            if(trye)
+            {
+           f->SetProperty("Try_Energy",energy);
+           f->SetProperty("Try_Volume",Volu);
+  //         cout << Vol << " "<< f->GetProperty("Try_Volume") << endl;
+ 
+           f->SetProperty("Try_Area",Are);
+           }
+            else
+            {
+           f->SetProperty("Energy",energy);
+           f->SetProperty("Volume",Volu);
+//                  cout << Vol << " "<< f->GetProperty("Volume") << endl;
+           f->SetProperty("Area",Are);
+            }
+          return energy;
+        }
+        
+        double evalGradient(PropertiedFace *f, int p)
+        {
+          //  dInt h(f,p,f->GetProperty("kappa") , lambdas[1], lambdas[0], *V, defaults[1], *A, defaults[0]);
+            return 0; //fi.LG7(&h);
+        };
+
+        double computeTotalEnergy()
+        {
+            return 0.5*lambdas[1]*(*V - defaults[1])*(*V - defaults[1]) + 0.5*lambdas[0]*(*A - defaults[0])*(*A - defaults[0]);
         }
       
      
@@ -945,7 +1227,7 @@ class DoubleConstraintHelfrichEnergy : public HelfrichEnergy
         double evalGradient(PropertiedFace *f, int p)
         {
           //  dInt h(f,p,f->GetProperty("kappa") , lambdas[1], lambdas[0], *V, defaults[1], *A, defaults[0]);
-            return 0; //fi.Gauss7PointSub(&h);
+            return 0; //fi.LG7(&h);
         };
 
         double computeTotalEnergy()
@@ -955,14 +1237,7 @@ class DoubleConstraintHelfrichEnergy : public HelfrichEnergy
       
      
             PropertiedFace *ngt;
-            int param;
-            double kappa;
-            double lVol;
-            double lSur;
-            double volume;
-            double initialVolume;
-            double area;
-            double initialArea;
+
         };
         
 class DoubleConstraintGHelfrichEnergy : public HelfrichEnergy
@@ -1110,7 +1385,7 @@ class DoubleConstraintGHelfrichEnergy : public HelfrichEnergy
         double evalGradient(PropertiedFace *f, int p)
         {
            // dInt h(f,p,f->GetProperty("kappa") , lambdas[1], lambdas[0], *V, defaults[1], *A, defaults[0]);
-            return 0;// fi.Gauss7PointSub(&h);
+            return 0;// fi.LG7(&h);
         };
 
         double computeTotalEnergy()
@@ -1119,14 +1394,6 @@ class DoubleConstraintGHelfrichEnergy : public HelfrichEnergy
         }
       
             PropertiedFace *ngt;
-            int param;
-            double kappa;
-            double lVol;
-            double lSur;
-            double volume;
-            double initialVolume;
-            double area;
-            double initialArea;
 //        };
 
 
@@ -1170,7 +1437,7 @@ class DoubleConstraintLHelfrichEnergy : public HelfrichEnergy
    
             double kappa= f->GetProperty("kappa");
             double Are=Area(f);
-            double Hint = fi.Gauss7PointSub(&e);
+            double Hint = fi.LG7(&e);
             //double Vint = fi.Gauss7Point(&v);
             //double Aint = fi.Gauss7Point(&a);
             double A0=f->GetProperty("A0");
@@ -1216,7 +1483,7 @@ class DoubleConstraintLHelfrichEnergy : public HelfrichEnergy
         double evalGradient(PropertiedFace *f, int p)
         {
             dInt h(f,p,f->GetProperty("kappa") , lambdas[1], lambdas[0], *V, defaults[1], *A, defaults[0]);
-            return fi.Gauss7PointSub(&h);
+            return fi.LG7(&h);
         };
 
         double computeTotalEnergy()
@@ -1307,5 +1574,391 @@ class DoubleConstraintLHelfrichEnergy : public HelfrichEnergy
             double area;
             double initialArea;
         };
+
+};
+
+
+class DoubleConstraintGOsmHelfrichEnergy : public HelfrichEnergy
+{
+    public:
+        DoubleConstraintGOsmHelfrichEnergy  () {E0=INVALID_BULK; 
+            /*lambdaVol=1e-18, lambdaSur=1e-10;*/ init=false;lambdas.resize(2); defaults.resize(2);
+            defaults[0]=INVALID_BULK;defaults[1]=INVALID_BULK; 
+            lambdas[0]=1e-10; lambdas[1]=1e-18;
+            useEffectiveLipids = false;
+        }
+        bool useEffectiveLipids;
+        void setEffectiveLipidModel(bool val) { useEffectiveLipids = val; }
+        TFaceIntegrator<triple> tfi;
+        double *V;
+        double *A;
+//        double V0;
+ //       double A0;
+     class GHelfE : 
+            public TFunct<triple> 
+            {
+                public: 
+                    GHelfE(PropertiedFace *nga, bool use_eff = false)
+                {
+                    ngt = nga;
+                    c0 = ngt->GetProperty("c0");
+                    kappa=ngt->GetProperty("kappa");
+                    kg=ngt->GetProperty("kappag");
+                    if (use_eff && ngt->HasProperty("Cmix")) {
+                        cmix = ngt->GetProperty("Cmix", 0.0);
+                    } else {
+                        cmix = 0.0;
+                    }
+                }
+
+                triple doit(double eta,double xi)
+                {
+                    triple rv;
+                    // Index  Energy =0 , Index Area=1, index Volume =2. 
+//                      cout << ngt->GetProperty("kappa");
+  vector <triple> c(3);
+        double tol = 1e-12;
+        ngt->giveC(eta, xi, &c);
+        triple n   = ngt->normal(eta, xi);
+        triple xe  = ngt->x_eta(eta, xi);
+        triple xx  = ngt->x_xi(eta, xi);
+        double nc0 = n*c[0];
+        double nc1 ;//= n*c[1];
+        double xxxx=xx*xx;
+        double xexe=xe*xe;
+        double xexx=xe*xx;
+        double detI  = (xexe) * (xxxx) - (xexx) * (xexx);                                       // det of 1st fundamental form
+         double detII;
+                double cross;
+        if(c.size()==10)
+        {
+            cross = (c[6]+c[8]*2*eta+c[9]*2*xi)*n;
+            nc0=nc0+(c[8]*xi+c[3]*3*eta)*n; //
+            nc1=(c[7]+c[9]*eta+c[4]*3*xi)*n;
+            detII=(4*nc0*nc1 - cross*cross);
+        } else 
+        {
+               double nc2 = n*c[2];
+            nc1 = n*c[1];
+            cross=n*(c[2] - c[1] - c[0]); //2nd fundamental cross term
+            detII = 2*(nc2)*(nc0 + nc1) + 2*nc0*nc1 - nc0*nc0 - nc1*nc1 - nc2*nc2;  // det of 2nd fundamental form
+        }
+
+        if (detI < tol and detI > - tol)
+        {
+            cout << "Unable to calculate Gauss/Mean curvature, determinant of the 1st fundamental form is zero!";
+            return rv;
+        }
+
+        double H = 2*(nc0)*xxxx + 2*(nc1)*xexe - 2*(cross)*xexx;
+        H/=(detI);
+        double K=detII/detI;
+        // H -= c0;
+        double dA= (ngt->x_eta(eta, xi) % ngt->x_xi(eta, xi)).abs();
+                rv.p[0]=(kappa*H*H*0.5 - kappa*H*c0 +kg*K + cmix*H*K) * dA;
+                rv.p[1]=dA;
+                rv.p[2]=(ngt->eval(eta,xi)*(n/3.))*dA; 
+                    return rv;//ngt->GetProperty("kappa")*H*H* (ngt->x_xi(eta, xi) % ngt->x_xi(eta, xi)).abs();
+                }
+                double kappa;
+                double kg;
+                double c0;
+                double cmix;
+                PropertiedFace *ngt;
+            };
+
+        void initializeValues(PropertyMap &tpm)
+        {
+            if(!init)
+            {
+            Property &p=tpm.GetProperty("MembG",0);
+            if(p.state==MEMBP_LAZY) p.update();
+            A=p.content;
+            cout << "Volume ?" << endl;
+            Property &l=tpm.GetProperty("MembG",1);
+            if(l.state==MEMBP_LAZY) l.update();
+            V=l.content;
+            if(defaults[1]==INVALID_BULK) defaults[1]=*V;
+            if(defaults[0]==INVALID_BULK) defaults[0]=*A;
+            }
+            init=true;
+        }
+
+        double eval(PropertiedFace *f)
+        {
+            GHelfE e(f, useEffectiveLipids);    
+            //dA a(f);
+            //dV v(f);
+   
+            //double kappa= f->GetProperty("kappa");
+           // double Are=Area(f);
+            triple rv = tfi.LG7(&e);
+            //double Vint = fi.Gauss7Point(&v);
+            //double Aint = fi.Gauss7Point(&a);
+            double A0=f->GetProperty("A0");
+            double Ka=f->GetProperty("Ka");
+            if(A0==0) {f->SetProperty("A0",rv.y);A0=rv.y;};
+            //return Hint*kappa + Vint*lambdaVol*(V - V0)*(V - V0) + Aint*lambdaSur*(A - A0)*(A - A0);
+            return rv.x+Ka*(A0-rv.y)*(A0-rv.y)/A0;
+        }
+        
+        void deep_props(vector<string> *obs, vector<int> *ind)
+        {
+            if(!obs->empty()) obs->clear(); if(!ind->empty()) ind->clear();
+            obs->push_back("Area");
+            obs->push_back("Volume");
+            ind->push_back(0);
+            ind->push_back(1);
+        }
+        
+        double deep_eval(PropertiedFace *f, bool trye=false)
+        {
+            GHelfE e(f, useEffectiveLipids); 
+                        triple rv = tfi.LG7(&e);
+            double Volu=rv.z; // TODO Put all increments into one
+            double Are=rv.y;
+            double A0=f->GetProperty("A0");
+            double Ka=f->GetProperty("Ka");
+            double energy= rv.x+Ka*(A0-rv.y)*(A0-rv.y)/A0;
+
+            if(trye)
+            {
+           f->SetProperty("Try_Energy",energy);
+           f->SetProperty("Try_Volume",Volu);
+  //         cout << Vol << " "<< f->GetProperty("Try_Volume") << endl;
+ 
+           f->SetProperty("Try_Area",Are);
+           }
+            else
+            {
+           f->SetProperty("Energy",energy);
+           f->SetProperty("Volume",Volu);
+//                  cout << Vol << " "<< f->GetProperty("Volume") << endl;
+           f->SetProperty("Area",Are);
+            }
+          return energy;
+        }
+        
+        double evalGradient(PropertiedFace *f, int p)
+        {
+           // dInt h(f,p,f->GetProperty("kappa") , lambdas[1], lambdas[0], *V, defaults[1], *A, defaults[0]);
+            return 0;// fi.LG7(&h);
+        };
+
+        double computeTotalEnergy()
+        {
+            // lambda1 = cRT
+            return lambdas[1]*(*V-defaults[1]- defaults[1]*log(*V/defaults[1]))+ 0.5*lambdas[0]*(*A - defaults[0])*(*A - defaults[0])/defaults[0];
+        }
+        
+        double elam(int j,double faceincr, double meshval)
+        { 
+            if(j!=1)
+            {
+                double Tdx = meshval -defaults[j]; // Potential for Error here!
+                return lambdas[j] * faceincr * (0.5 * faceincr + Tdx)/defaults[j];
+            }
+            else
+            {
+           //     cout << *V << " " << meshval << endl;
+                return lambdas[1]*(faceincr - defaults[j]*log(1+(faceincr)/(meshval)));
+            }
+        }
+        
+       
+      
+            PropertiedFace *ngt;
+//        };
+
+
+};
+
+
+
+class SlackHelfrichEnergy : public HelfrichEnergy
+{
+    public:
+       SlackHelfrichEnergy  () {E0=INVALID_BULK; 
+            /*lambdaVol=1e-18, lambdaSur=1e-10;*/ init=false;lambdas.resize(6); defaults.resize(2);
+            defaults[0]=INVALID_BULK;defaults[1]=INVALID_BULK; 
+            lambdas[0]=1e-10; lambdas[1]=1e-18;
+            lambdas[2]=0.0;lambdas[3]=0.0; // tension and pressure
+            lambdas[4]=2.0;lambdas[5]=2.0; //
+                                           // size factors 
+        }
+        TFaceIntegrator<triple> tfi;
+        double *V;
+        double *A;
+//        double V0;
+ //       double A0;
+     class GHelfE : 
+            public TFunct<triple> 
+            {
+                public: 
+                    GHelfE(PropertiedFace *nga)
+                {
+                    ngt = nga;
+                    c0 = ngt->GetProperty("c0");
+                    kappa=ngt->GetProperty("kappa");
+                    kg=ngt->GetProperty("kappag");
+                }
+
+                triple doit(double eta,double xi)
+                {
+                    triple rv;
+                    // Index  Energy =0 , Index Area=1, index Volume =2. 
+//                      cout << ngt->GetProperty("kappa");
+  vector <triple> c(3);
+        double tol = 1e-12;
+        ngt->giveC(eta, xi, &c);
+        triple n   = ngt->normal(eta, xi);
+        triple xe  = ngt->x_eta(eta, xi);
+        triple xx  = ngt->x_xi(eta, xi);
+        double nc0 = n*c[0];
+        double nc1 ;//= n*c[1];
+        double xxxx=xx*xx;
+        double xexe=xe*xe;
+        double xexx=xe*xx;
+        double detI  = (xexe) * (xxxx) - (xexx) * (xexx);                                       // det of 1st fundamental form
+         double detII;
+                double cross;
+        if(c.size()==10)
+        {
+            cross = (c[6]+c[8]*2*eta+c[9]*2*xi)*n;
+            nc0=nc0+(c[8]*xi+c[3]*3*eta)*n; //
+            nc1=(c[7]+c[9]*eta+c[4]*3*xi)*n;
+            detII=(4*nc0*nc1 - cross*cross);
+        } else 
+        {
+               double nc2 = n*c[2];
+            nc1 = n*c[1];
+            cross=n*(c[2] - c[1] - c[0]); //2nd fundamental cross term
+            detII = 2*(nc2)*(nc0 + nc1) + 2*nc0*nc1 - nc0*nc0 - nc1*nc1 - nc2*nc2;  // det of 2nd fundamental form
+        }
+
+        if (detI < tol and detI > - tol)
+        {
+            cout << "Unable to calculate Gauss/Mean curvature, determinant of the 1st fundamental form is zero!";
+            return rv;
+        }
+
+        double H = 2*(nc0)*xxxx + 2*(nc1)*xexe - 2*(cross)*xexx;
+        H/=(detI);
+        double K=detII/detI;
+        H -= c0;
+        double dA= (ngt->x_eta(eta, xi) % ngt->x_xi(eta, xi)).abs();
+                rv.p[0]=(kappa*H*H*0.5+kg*K) * dA;
+                rv.p[1]=dA;
+                rv.p[2]=(ngt->eval(eta,xi)*(n/3.))*dA; 
+                    return rv;//ngt->GetProperty("kappa")*H*H* (ngt->x_xi(eta, xi) % ngt->x_xi(eta, xi)).abs();
+                }
+                double kappa;
+                double kg;
+                double c0;
+                PropertiedFace *ngt;
+            };
+
+        void initializeValues(PropertyMap &tpm)
+        {
+            if(!init)
+            {
+            Property &p=tpm.GetProperty("MembG",0);
+            if(p.state==MEMBP_LAZY) p.update();
+            A=p.content;
+            cout << "Volume ?" << endl;
+            Property &l=tpm.GetProperty("MembG",1);
+            if(l.state==MEMBP_LAZY) l.update();
+            V=l.content;
+            if(defaults[1]==INVALID_BULK) defaults[1]=*V;
+            if(defaults[0]==INVALID_BULK) defaults[0]=*A;
+            }
+            init=true;
+        }
+
+        double eval(PropertiedFace *f)
+        {
+            GHelfE e(f);    
+            //dA a(f);
+            //dV v(f);
+   
+            //double kappa= f->GetProperty("kappa");
+           // double Are=Area(f);
+            triple rv = tfi.LG7(&e);
+            //double Vint = fi.Gauss7Point(&v);
+            //double Aint = fi.Gauss7Point(&a);
+            double A0=f->GetProperty("A0");
+            double Ka=f->GetProperty("Ka");
+            if(A0==0) {f->SetProperty("A0",rv.y);A0=rv.y;};
+            //return Hint*kappa + Vint*lambdaVol*(V - V0)*(V - V0) + Aint*lambdaSur*(A - A0)*(A - A0);
+            return rv.x+Ka*(A0-rv.y)*(A0-rv.y)/A0 + lambdas[2]*rv.y+ lambdas[3]*rv.z;
+        }
+        
+        void deep_props(vector<string> *obs, vector<int> *ind)
+        {
+            if(!obs->empty()) obs->clear(); if(!ind->empty()) ind->clear();
+            obs->push_back("Area");
+            obs->push_back("Volume");
+            ind->push_back(0);
+            ind->push_back(1);
+        }
+        
+        double deep_eval(PropertiedFace *f, bool trye=false)
+        {
+            GHelfE e(f); 
+                        triple rv = tfi.LG7(&e);
+            double Volu=rv.z; // TODO Put all increments into one
+            double Are=rv.y;
+            double A0=f->GetProperty("A0");
+            double Ka=f->GetProperty("Ka");
+            double energy= rv.x+Ka*(A0-rv.y)*(A0-rv.y)/A0;
+
+            if(trye)
+            {
+           f->SetProperty("Try_Energy",energy);
+           f->SetProperty("Try_Volume",Volu);
+  //         cout << Vol << " "<< f->GetProperty("Try_Volume") << endl;
+ 
+           f->SetProperty("Try_Area",Are);
+           }
+            else
+            {
+           f->SetProperty("Energy",energy);
+           f->SetProperty("Volume",Volu);
+//                  cout << Vol << " "<< f->GetProperty("Volume") << endl;
+           f->SetProperty("Area",Are);
+            }
+          return energy;
+        }
+        
+        double evalGradient(PropertiedFace *f, int p)
+        {
+           // dInt h(f,p,f->GetProperty("kappa") , lambdas[1], lambdas[0], *V, defaults[1], *A, defaults[0]);
+            return 0;// fi.LG7(&h);
+        };
+
+        double computeTotalEnergy()
+        {
+            // lambda1 = cRT
+            double rv=0;
+            if(abs(*A-defaults[0])> lambdas[4]) rv+=0.5*lambdas[0]*(*A - defaults[0])*(*A - defaults[0])/defaults[0];
+            if(abs(*V-defaults[1])> lambdas[5]) rv+=0.5*lambdas[1]*(*V - defaults[1])*(*V - defaults[1])/defaults[1];
+            return rv ;     
+        }
+        
+        double elam(int j,double faceincr, double meshval)
+        { 
+            if((meshval-defaults[j])*(meshval-defaults[j])> lambdas[j+4]*lambdas[j+4])
+            {
+             double Tdx = meshval -defaults[j+2]; // Potential for Error here!
+                return lambdas[j] * faceincr * (0.5 * faceincr + Tdx)/defaults[j];
+            }
+            else return 0.0;
+        }
+        
+       
+      
+            PropertiedFace *ngt;
+//        };
+
 
 };

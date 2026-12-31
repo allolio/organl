@@ -18,26 +18,29 @@ double LinearEdge(NTriangle *nt)
 //    cout << "WTF A" << t1*t3  << endl;
  if (lval< MAX_NONL) penal+=(lval-1)*(lval-1);
         d=*nt->v[0]-*nt->v[2]; // Check
-        g1=d-nt->cbase[2]-nt->cbase[5];
-        g2=d+nt->cbase[2]+nt->cbase[5]*2;
-//      t1=*nt->n[0]%nt->x_eta(0,0); t2=*nt->n[1]%nt->x_eta(1,0); t3=nt->normal(0.5,0)%d;
-            t1=*nt->n[0]%g2; t2=*nt->n[2]%g1; t3=nt->normal(0.5,0.5)%(d-nt->cbase[5]*0.25);
-    t1=t1/t1.abs();t2=t2/t2.abs();t3=t3/t3.abs();
+       // g1=d-nt->cbase[2]-nt->cbase[5];
+       // g2=d+nt->cbase[2]+nt->cbase[5]*2;
+        t1=*nt->n[0]%nt->x_eta(0,0); t2=*nt->n[2]%nt->x_eta(1,1); t3=nt->normal(0.5,0.5)%nt->x_eta(0.5,0.5);
+       //     t1=*nt->n[0]%g2; t2=*nt->n[2]%g1; t3=nt->normal(0.5,0.5)%(d-nt->cbase[5]*0.25);
+           t1=t1/t1.abs();t2=t2/t2.abs();t3=t3/t3.abs();
+          t1=t1+t2;t1=t1/t1.abs();
+  //  t1=t1/t1.abs();t2=t2/t2.abs();t3=t3/t3.abs();
 
         lval=t1*t3;
-//    cout << "WTF A" << t1*t3  << endl;
+  // cout << "WTF A" << t1*t3  << endl;
  if (lval< MAX_NONL) penal+=(lval-1)*(lval-1);
 
     
   //  cout << "WTF B" << t1*t3  << endl;    
     d=*nt->v[2]-*nt->v[1];
-         g1=d-nt->cbase[1]-nt->cbase[4];
-         g2=d+nt->cbase[1]+nt->cbase[4]*2;
-    t1=*nt->n[1]%g1; t2=*nt->n[2]%g2; t3=nt->normal(1.0,0.5)%(d-nt->cbase[4]*0.25);
+    t1=*nt->n[1]%nt->x_eta(1.0,0); t2=*nt->n[2]%nt->x_eta(1.,1.); t3=nt->normal(1.0,0.5)%nt->x_eta(1.0,0.5);
+ 
+//    t1=*nt->n[1]%g1; t2=*nt->n[2]%g2; t3=nt->normal(1.0,0.5)%(d-nt->cbase[4]*0.25);
        t1=t1/t1.abs();t2=t2/t2.abs();t3=t3/t3.abs();
+       t1=t1+t2;t1=t1/t1.abs();
   //      cout << "WTF C" << t1*t3  << endl;
         lval=t1*t3;
-//    cout << "WTF A" << t1*t3  << endl;
+ //   cout << "WTF A" << t1*t3  << endl;
  if (lval< MAX_NONL) penal+=(lval-1)*(lval-1);
        
     return penal;

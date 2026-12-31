@@ -10,17 +10,18 @@
 #include "geocontrol.hpp"
 #include "energy.hpp"
 #include "nagata.hpp"
-typedef Membrane Entity; // A stand-in 
 
 #include "blockparser.hpp"
 #include "checkqg1.hpp"
-
-#include "simulation.hpp"
-#include "monte_carlo.hpp"
-#include "combomove.hpp"
-#include "deep_move.hpp"
-#include "lipid.hpp"
+#include <filesystem>             // to make "output/" directory to store outputs 
+namespace fs = std::filesystem;   // !!   use -std=c++17 flag    !!
+//#include "simulation.hpp"
+//#include "monte_carlo.hpp"
+// #include "combomove.hpp"       // Not used anymore
+//#include "deep_move.hpp"
+//#include "lipid.hpp"
 //#include "mc.hpp"
+#include "interaction_potentials.hpp"
 
 
 int main(int argc, char **argv) {

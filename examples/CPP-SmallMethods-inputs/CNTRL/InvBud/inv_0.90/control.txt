@@ -1,0 +1,15 @@
+S nMCSteps 40000000
+S writeEvery 1000
+S nghbRadius 5
+S RFile troubleshoot.log
+S RFreq 20 
+S updateNghbrsEvery 5000
+E LAMBDA 0 48.6618
+E LAMBDA 1 0.18066
+E DEF 0 31415.9265
+E DEF 1 471238.898
+M STEP 0 1.0
+M STEP 1 1.0
+S remeshEvery 1200
+S remeshIter 10
+S autoTuneUntil 10

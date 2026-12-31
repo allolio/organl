@@ -1,6 +1,6 @@
 #define NORM_REP_LIM 0.995
 
-      void MCMove::GenNewP(double* oldp, double* newp, int szprop)
+      void MCMove::GenNewP(ttype* oldp, ttype* newp, int szprop)
     {
          double var=(maxstepsz*maxstepsz/9.); // Three Standard deviations is Maximum step
           normal_distribution<> dis(0.0, var);
@@ -23,24 +23,36 @@
       cycle=-1;cyclemnd.clear(); cyclemp.clear();
       return true;
     }
+    // This is still a dirty hack but so it goes
+    bool MCMove::setEntity(int ent,Simulation *sim)
+    {
+       par=(Membrane*) sim->Entities[ent];
+       for(int i=0;i!=sim->n.parent_entity.size();i++)
+        if(sim->n.parent_entity[i]==ent) {offset=i;   return true;}
+       return false;
+    }
        
     bool MCMove::TestReservation(indexlist &reservation)
     {
         if(busynodes.empty()) return true;
         for (int i=0;i!=reservation.size();i++)
-           if(busynodes.find(reservation[i])!=busynodes.end()) { return false;}
+        { if(busynodes.find(reservation[i])!=busynodes.end()) { return false;}
+          if(interacting.find(reservation[i])!=interacting.end()) {return false;}
+        }
         return true;
     }
     
-    bool MCMove::WriteReservation(Property *p, indexlist &reservation)
+    bool MCMove::WriteReservation(Property *p, indexlist &reservation, indexlist *ipartners)
     {
         busynodes.insert(reservation.begin(),reservation.end());
+        if(ipartners!=NULL)
+        interacting.insert(ipartners->begin(),ipartners->end());
         modprop.push_back(p);
         modnodes.push_back(reservation);
         return true;
     }
         
-    bool MCMove::BuildReservation(Property *p, indexlist &reservation)
+    bool MCMove::BuildReservation(Property *p, Simulation *sim, indexlist &reservation, indexlist *ipartners)
     {
         Deplist  d; d.clear(); 
         FullMergeDeplists(&d,p->dependents(),true); // Automatic Recursion here.
@@ -51,8 +63,17 @@
 //                       cout <<  " TYPE " << (d.at(k))->ptype->name << " ";
                       if (d.at(k)->ptype->collidable or d.at(k)->ptype->energetic) // In this case it is in the Neighbor List and its value is a collidable
                        {
-                           int node_id=d.at(k)->index; // This is quite a weak identification, we will have to "cheat" here.
+                           int node_id=d.at(k)->index+offset; // This is quite a weak identification, we will have to "cheat" here. Assuming the global id is the local id+offset.
                            reservation.push_back(node_id); //cout << " X" ;
+                           if(node_id>-1)
+                           if(sim->n.inter[node_id].size()!=0 && ipartners!=NULL) // <-- Because this!
+                            for(int i=0;i!=sim->n.inter[node_id].size();i++) 
+                            {
+                              if(sim->n.inter[node_id][i]->partner1==node_id)
+                                ipartners->push_back(sim->n.inter[node_id][i]->partner2);
+                                else ipartners->push_back(sim->n.inter[node_id][i]->partner1);
+                            }
+                              
                        }
  //                      cout << endl;
         }
@@ -185,7 +206,7 @@
         // cout << "Penalty: angle too low: " << cosAlpha << "\n";
     }
 
-    //if (penalty > 0)
+    //if (penalty > 0
         //cout << "\t angle penatly: " << penalty << "\n";
       // Addition: Test reproduction of normals!
             double sc1=nagata->normal(0,0)* *nagata->n[0];
@@ -205,26 +226,26 @@
     }
     /*  2. Create Parallel Plan Return number of planned moves
      */
-    int MCMove::CreateParallelPlan(Simulation *sim) 
+    int MCMove::CreateParallelPlan(Simulation *sim, int entity) 
     {
         if(cycle==-1)
         {
-            cout << "preparing precomputed steps" << endl;
+        
+            // cout << "preparing precomputed steps" << endl;
         modprop.clear(); modnodes.clear(); busynodes.clear();
-        for(int i=0;i!=sim->Entities.size();i++)
-        {
-            if(CheckEntitySupportsMove(sim->Entities[i]))
-            {par=sim->Entities[i];
+       
+            if(CheckEntitySupportsMove(sim->Entities[entity]))
+            {par=(Membrane*) sim->Entities[entity];
          //   cout << "MOVE Supported" << endl;
             PropertyList *pl;
-            sim->Entities[i]->props.GetPropertyList(prop,&pl);
+            sim->Entities[entity]->props.GetPropertyList(prop,&pl);
             int numProps=pl->theProps.size();
             uniform_real_distribution<> dis_u(0, 1);
             
             deque<int> leftover(numProps);
             deque<int> removal; removal.clear();
             for(int k=0;k!=numProps;k++) leftover[k]=k;
-            cout << "numProps " << numProps << endl;
+            // cout << "numProps " << numProps << endl;
             while(leftover.size()>0)
             {
                 int l=0;
@@ -232,24 +253,26 @@
             for(int j=0;j<(int) (numProps*tryFrac);j++) // CAN BE VECTORIZED
                {
                     Property *p;
+                    indexlist ipartners; ipartners.clear();
                     indexlist reservation; reservation.clear();
                     int select=(int) (dis_u(gen)*leftover.size()); // select random index.
                  //  cout << "GET SELECT " << select << " of" << numProps<< endl;
                     pl->pofs(leftover[select],&p);
                   //  cout << "BUILDING at" << select << endl;
-                    BuildReservation(p,reservation);
+                    BuildReservation(p,sim,reservation,&ipartners);
                     #pragma omp critical
                     {
                     if(TestReservation(reservation))
                     {  //NOT VECTORIZABLE
                   //      cout << "RESERVING at" << select << endl;
-                        WriteReservation(p,reservation); //Not
+                        WriteReservation(p,reservation,&ipartners); //Not
                         removal.push_back(leftover[select]);}
                     }
+                   // if(leftover.size()<numProps/4) tryFrac=10;
                }
                sort(removal.begin(), removal.end(), less<int>());
                // leftover is sorted always.
-                 cout << "inside " << leftover.size() << endl; 
+                //  cout << "inside " << leftover.size() << endl; 
                /*
                 */
                int i2=0;
@@ -263,7 +286,7 @@
                  if(i2>=removal.size()) break;
                }
                leftover.erase( remove (leftover.begin(), leftover.end(), -10), leftover.end() );
-                 cout << "remove" << removal.size() << endl;
+                //  cout << "remove" << removal.size() << endl;
     //           cout << "leftover" << leftover.size() << endl;
                removal.clear();
       //         cout << "leftover" ;
@@ -275,11 +298,92 @@
            cyclemnd.push_back(modnodes); modnodes.clear(); modprop.clear();
 
             }
-            cout << "Created Plan" << endl;
-            // FIXME Separate plans for separate entities!
-          }
+          
+            
+        
+            // Second Stage: Load Balancing.
+         
+         
+            
+            // cout << "Created Plan" << endl;
+            }
                      cycle=0;
-        }}
+          //               cout << "Move two up" << endl;
+            bool doomed=false;
+            // Second Stage: Load Balancing.
+            for(int l=cyclemp.size()-2; l!=0 ;l--)
+            {
+             doomed=false;
+             PropertyList *pl;
+             sim->Entities[entity]->props.GetPropertyList(prop,&pl);
+             int numProps=cyclemp[l].size();
+             deque<int> removal; removal.clear();
+//             for(int k=0;k!=numProps;k++) leftover[k]=cyclemnd[cyclemnd.size()-1].at(k);
+//              leftover=cyclemnd[cyclemnd.size()-1];
+            // cout << "numProps " << numProps << endl;
+             modnodes.clear(); modprop.clear();
+ #pragma omp parallel for
+            for(int j=0;j<cyclemp[l].size();j++) // CAN BE VECTORIZED
+               {
+                 
+                   // if(!doomed) continue;
+                    Property *p=cyclemp[l].at(j);
+                    indexlist reservation; reservation.clear();
+                    indexlist ipartners; ipartners.clear();
+                  //  cout << "BUILDING at" << select << endl;
+                    BuildReservation(p,sim,reservation,&ipartners);
+                    #pragma omp critical
+                    {
+                   // if(TestReservation(reservation))
+                   // {  //NOT VECTORIZABLE
+                  //      cout << "RESERVING at" << select << endl;
+                        WriteReservation(p,reservation,&ipartners); //Not
+                   //     removal.push_back(leftover[select]);}
+                    // else doomed=true;
+                    }
+               }
+#pragma omp parallel for
+                 for(int j=0;j<cyclemp[cyclemp.size()-1].size();j++) // CAN BE VECTORIZED
+               {
+                    if(!doomed) continue;
+                    Property *p=cyclemp[cyclemp.size()-1].at(j);
+                    indexlist reservation; reservation.clear();
+                    indexlist ipartners; ipartners.clear();
+                  //  cout << "BUILDING at" << select << endl;
+                    BuildReservation(p,sim,reservation,&ipartners);
+                    #pragma omp critical
+                    {
+                    if(TestReservation(reservation))
+                    {  //NOT VECTORIZABLE
+                  //      cout << "RESERVING at" << select << endl;
+                        WriteReservation(p,reservation,&ipartners); //Not
+                    }
+                    else doomed=true;
+                    }
+               }
+                    
+                   // if(leftover.size()<numProps/4) tryFrac=10;
+               
+                
+              removal.clear();
+      //         cout << "leftover" ;
+//               for(int m=0;m!=leftover.size();m++) cout << leftover[m] << " " ;
+       //        cout << endl;   
+         //      cout << "end leftover" << endl;
+              busynodes.clear();
+              if(!doomed)
+              {
+                  cyclemp[l]=modprop;
+                  cyclemnd[l]=modnodes;
+                  cyclemp.pop_back();
+                  cyclemnd.pop_back();
+                  break;
+              }
+                
+             }
+       //     for(int l=0;l!=cyclemp.size();l++) cout << cyclemp[l].size() << endl;
+        
+        }
         modprop=cyclemp[cycle];
         modnodes=cyclemnd[cycle];
         cycle++;
@@ -314,8 +418,9 @@ public:
       if(par==NULL)
       { int i=0;
         while(modnodes[0].at(i)<0) {i++;}
-        par=sim->Entities[sim->n.parent_entity[modnodes[0].at(i)]];
+        par=(Membrane*) sim->Entities[sim->n.parent_entity[modnodes[0].at(0)]];
       }
+      
         // foreach_move
         // cout << "MODPROP " << modprop.size() << endl;
         //sim->Entities[0]->DeltaE(0); return -1;
@@ -326,22 +431,25 @@ public:
                         bool accepted=false;
                                     bool first=true;
                                     int counter=0;
-            while(!accepted and counter <20)
+            while(!accepted and counter <MC_STEP_REPEAT_LIMIT)
             {
-            double oldp[szProp]; 
-            double newp[szProp];
-            memcpy(oldp, modprop[i]->content,szProp*sizeof(double));
+            ttype oldp[szProp]; 
+            ttype newp[szProp];
+            memcpy(oldp, modprop[i]->content,szProp*sizeof(ttype));
             double sumE=0;
             for(int j=0;j!=modnodes[i].size();j++)
             {
               if(modnodes[i].at(j) >-1) // Edge penalty in the sense of Nagata triangles
-                 sumE-=edgePenalty((NTriangle *) sim->n.col[modnodes[i].at(j)]);
+              {sumE-=edgePenalty((NTriangle *) sim->n.col[modnodes[i].at(j)]);
+                 sumE-=sim->id.GetStored(modnodes[i].at(j));
+                                 // Previous through space
+              }
             }
             //
             GenNewP(oldp,newp,szProp);
             vector<double> collect(2,0);
             // update_coefficients.
-            memcpy(modprop[i]->content,newp,szProp*sizeof(double));
+            memcpy(modprop[i]->content,newp,szProp*sizeof(ttype));
 /*            cout << "UPDATE" << endl;
             for(int x=0;x!=modprop[i]->deps.size();x++)
             {
@@ -351,6 +459,9 @@ public:
                          cout << "END UPDATE" << endl;
 */
            modprop[i]->update();
+           for(int k=0;k!=modnodes[i].size();k++) if(modnodes[i].at(k) >-1) sim->id.UpdateInteractions(modnodes[i].at(k));
+           //
+           //
           //  cout << "DEPENDENCY UPDATED" << endl;
             indexlist cache(modnodes[i].size());
             bool allowed=true;
@@ -362,21 +473,19 @@ public:
             {
               int index=0;
               if(modnodes[i].at(j) >-1)
-              {index=sim->n.col[modnodes[i].at(j)]->node_id;
+              {index=sim->n.col[modnodes[i].at(j)]->node_id-offset;
                 // Check if index belongs to same 
                 sumE+=par->DeltaE(index,&collect); //Needs to collect delta of constraints for whole move;
                 cache[j]=index;
-                allowed=allowAngle((NTriangle *) sim->n.col[modnodes[i].at(j)]);    
+                allowed=allowAngle((NTriangle*)sim->n.col[modnodes[i].at(j)]); // Unsafe: Typecheck first.   
               }
               else
               {
-              index=modnodes[i].at(j)*-1;
+              index=(modnodes[i].at(j)-offset)*-1; // Terrible
               sumE+=par->DExtraE(index);
               cache[j]=-index;
               }
-                // TODO Evaluate Through-Space Couplings!
-                // FIXME Penalty and Reversibility
-            
+               
               if(!allowed) break;
             }
             if(allowed)
@@ -384,7 +493,9 @@ public:
             for(int j=0;j!=modnodes[i].size();j++)
             {
                 if(modnodes[i].at(j) >-1) // Edge penalty in the sense of Nagata triangles
-                 sumE+=edgePenalty((NTriangle *) sim->n.col[modnodes[i].at(j)]);
+                {sumE+=edgePenalty((NTriangle *) sim->n.col[modnodes[i].at(j)]);
+              // The through space interaction
+                 sumE+=sim->id.InteractionEnergy(modnodes[i].at(j));}
             }
                accepted = AcceptMove(sumE);
             }
@@ -409,8 +520,8 @@ public:
             if(accepted)   
              // Only Now Check CollisionDetection
                 for(int k=0;k!=modnodes[i].size();k++) 
-                   if(modnodes[i].at(k) >-1) // Edge penalty in the sense of Nagata triangles
-                   if(sim->cd.CheckCollision(modnodes[i].at(k))) {accepted=false; break;}
+                {if(modnodes[i].at(k) >-1) // Edge penalty in the sense of Nagata triangles
+                   if(sim->cd.CheckCollision(modnodes[i].at(k))) {accepted=false; break;}}
               if(accepted)
             {
           //      PropertyList *pl;
@@ -428,15 +539,20 @@ public:
             //}
             if(!accepted)
             {
-              memcpy(modprop[i]->content,oldp,szProp*sizeof(double));
+              memcpy(modprop[i]->content,oldp,szProp*sizeof(ttype));
               modprop[i]->update();
               first=false;counter++;
+                for(int k=0;k!=modnodes[i].size();k++) if(modnodes[i].at(k)>-1) sim->id.UpdateInteractions(modnodes[i].at(k));
+         
              // TestReservation
            //  cout << "CUT" << endl;
            // for (int x=0;x!=cache.size();x++)  par->DeltaE(cache[x]);
             // cout << "END CUT" << endl;
             }
             else {     par->CacheWrite(cache);
+               for(int k=0;k!=modnodes[i].size();k++) 
+                {if(modnodes[i].at(k) >-1) // Edge penalty in the sense of Nagata triangles
+                   sim->id.SaveInteraction(modnodes[i].at(k));} // Save Through space energies.
                              #pragma omp critical
                           {
          if(first)
@@ -481,10 +597,10 @@ public:
         for (int i=0;i<modprop.size();i++)
         {
             double oldp[szProp]; 
-            double newp[3];newp[0]=0;newp[1]=0;newp[2]=0;
-            memcpy(oldp, modprop[i]->content,szProp*sizeof(double));
+            ttype newp[3];newp[0]=0;newp[1]=0;newp[2]=0;
+            memcpy(oldp, modprop[i]->content,szProp*sizeof(ttype));
             double sumE=0;
-            Entity *par=sim->Entities[sim->n.parent_entity[modnodes[i].at(0)]]; // One Move one Entity
+            Membrane *par=(Membrane*)sim->Entities[sim->n.parent_entity[modnodes[i].at(0)]]; // One Move one Entity
             GenNewP(newp,newp,3);
                 
             NormalProperty* normal=(NormalProperty*) modprop[i];
@@ -502,7 +618,7 @@ public:
             
             vector<double> collect(2,0);
             // update_coefficients.
-            memcpy(modprop[i]->content,newnorm.p,szProp*sizeof(double));
+            memcpy(modprop[i]->content,newnorm.p,szProp*sizeof(ttype));
              modprop[i]->update();
              
              if(*nv * (*nv) < 0.999) allowed=false;
@@ -511,7 +627,8 @@ public:
             indexlist cache(modnodes[i].size());
             for(int j=0;j!=modnodes[i].size();j++)
             {
-                     allowed=allowed and allowNormal((NTriangle *) sim->n.col[modnodes[i].at(j)], nv,&oldn);
+                // The whole modnode struct has to change to global indices.
+              allowed=allowed and allowNormal((NTriangle *) sim->n.col[modnodes[i].at(j)], nv,&oldn);
               if(!allowed) break;
                 int index=sim->n.col[modnodes[i].at(j)]->node_id;
                 sumE+=par->DeltaE(index,&collect); //Needs to collect delta of constraints for whole move;
@@ -527,12 +644,12 @@ public:
             if(accepted)
             {
              // Only Now Check CollisionDetection
-                for(int k=0;k!=modnodes[i].size();k++) 
-                   if(sim->cd.CheckCollision(modnodes[i].at(k))) {accepted=false; break;}
+                for(int k=0;k!=modnodes[i].size();k++)  
+                   if(sim->cd.CheckCollision(modnodes[i].at(k))) {accepted=false; break;} // Does not work because modnode is not Nblist node.
             }
             if(!accepted)
             {
-              memcpy(modprop[i]->content,oldp,szProp*sizeof(double));
+              memcpy(modprop[i]->content,oldp,szProp*sizeof(ttype));
               modprop[i]->update();
              // TestReservation
            //  cout << "CUT" << endl;
@@ -540,16 +657,7 @@ public:
             // cout << "END CUT" << endl;
             }
             else {    //    cout << "CACHE_WRITE" << endl;
-                    //      double conste=par->TotalEnergy(2); 
-                      //    cout << "Vertex " << modprop[i]->index << " ";
-                      //     par->SumStored("Area");
-                       //    par->SumStored("Volume");
-                       // (*nv).print();
-                       // cout << (*nv).abs() << endl;
-                        //  for (int i=0;i!=cache.size();i++) cout << cache[i] << " " ;
-                        //      cout << endl;
-                        //     double store=par->TotalEnergy(4);
-                         // store-=par->SumStored("Energy");
+             
                           
                              par->CacheWrite(cache);
                              #pragma omp critical
@@ -560,19 +668,7 @@ public:
                          //  cout << "Predicted Energy Change " << sumE << endl;
                          
                         
-                         
-                         // par->SumStored("Area");
-                        //  Property &m=par->props.GetProperty("MembG",0);
-                      //    cout << "A (pred) " << (double) *m.content << endl;
-                     //     m.update();
-                      //    cout << "A " << (double) *m.content << endl;
-                       //   Property &l=par->props.GetProperty("MembG",1);
-                       //   cout << "V (pred) " << (double) *l.content << endl;
-                       //   l.update();
-                        //  cout << "V " << (double) *l.content << endl;
-                         //               conste-=par->TotalEnergy(2);
-                          //  cout << sumE << " CONST " << -conste << " STORE " << -store << "RES" << conste+store << endl;
-                 //         exit(0);*/
+                        
                  }  // Can Be Vectorized!}
 
          
@@ -647,7 +743,7 @@ public:
                     pl->pofs(select,&p);
                     npl->pofs(select,&p2);
                 //    cout << "BUILDING at" << select << endl;
-                    BuildReservation(p,reservation);
+                    BuildReservation(p,sim,reservation);
                     #pragma omp critical
                     {
                     if(TestReservation(reservation))
@@ -672,13 +768,13 @@ public:
 #pragma omp parallel for
         for (int i=0;i<doublemod.size();i++)
         {
-            double oldp[szProp]; 
+            ttype oldp[szProp]; 
            // double newp[szProp];
-            memcpy(oldp, doublemod[i].first->content,szProp*sizeof(double));
+            memcpy(oldp, doublemod[i].first->content,szProp*sizeof(ttype));
             double sumE=0;
-            Entity *par=sim->Entities[sim->n.parent_entity[modnodes[i].at(0)]]; // One Move one Entity
+            Membrane *par=(Membrane*) sim->Entities[sim->n.parent_entity[modnodes[i].at(0)]]; // One Move one Entity
             // Generate Step;
-            double step=0, origin=0;
+            ttype step=0, origin=0;
             GenNewP(&origin,&step,1);
             vector<double> collect(2,0);
             // Get Normal of Vertex.
@@ -686,7 +782,7 @@ public:
             triple *nv=&((Vertex *) normal->parent)->norm;
             triple newp(oldp); newp=newp+(*nv*step);
             // update_coefficients.
-            memcpy(doublemod[i].first->content,newp.p,szProp*sizeof(double));
+            memcpy(doublemod[i].first->content,newp.p,szProp*sizeof(ttype));
             doublemod[i].first->update();
           //  cout << "DEPENDENCY UPDATED" << endl;
             indexlist cache(modnodes[i].size());
@@ -710,7 +806,7 @@ public:
             }
             if(!accepted)
             {
-              memcpy(doublemod[i].first->content,oldp,szProp*sizeof(double));
+              memcpy(doublemod[i].first->content,oldp,szProp*sizeof(ttype));
               doublemod[i].first->update();
              // TestReservation
            //  cout << "CUT" << endl;

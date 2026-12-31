@@ -1,0 +1,7 @@
+# Format Name / Coverage area
+# Matrix of interactions c0 kappa Ebind
+K9 14.79
+#PS 	PE 	PC
+-0.17	-0.24 	0.0 	
+16.26	15.83 	11.56		
+-20.7	-0.28 	0.0 	

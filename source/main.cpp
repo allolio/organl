@@ -1,3 +1,5 @@
+#define ORGANL_VERSION "| JKmodified_against_allolio@55a0dbf598d8 | "
+
 #include <time.h>
 #include <unordered_set>
 #include <map>
@@ -10,273 +12,359 @@
 #include "geocontrol.hpp"
 #include "energy.hpp"
 #include "nagata.hpp"
-typedef Membrane Entity; // A stand-in [BF: a stand-in for what?]
-
+//typedef Membrane Entity; // A stand-in [BF: a stand-in for what?] Generic things, like proteins/membranes.
+#include "interaction.hpp"
 #include "blockparser.hpp"
 #include "checkqg1.hpp"
-
+#include <filesystem>             // to make "output/" directory to store outputs 
+namespace fs = std::filesystem;   // !!   use -std=c++17 flag    !!
 #include "simulation.hpp"
 #include "monte_carlo.hpp"
-#include "combomove.hpp"
+// #include "combomove.hpp"     // Not used anymore
 #include "deep_move.hpp"
 #include "lipid.hpp"
 #include "remesh.hpp"
+#include "interaction_potentials.hpp"
 #include <cstring>
+
+
 
 int main(int argc, char **argv) {
 
-    /* ----------------------- *
-     * Parse input arguments   *
-     * ----------------------- */
-    cout << "OrganL 1.01 release " << __DATE__ << " " <<  __TIME__ << endl;
-    cout << "---------------------------------------------" << endl;
-    cout << "Cite: Allolio, Fábián, Dostalík, Biophys. J.  " << endl;
-    cout << "https://doi.org/10.1016/j.bpj.2024.04.028" << endl;
-    cout << "---------------------------------------------" << endl;
-    
-    if (argc <= 1) {
-        // No arguments: run an example
-        cout << "No input file specified. Usage is organl {filename.obj} [ ADE | CHF | EAP | EAH | DCH | DCG ] [ LIP ] [ BNE | TAU ] \n";
-        exit(-1);
-    }
-    string filename = argv[1];
-    cout << "From mesh " + filename + "\n";
-   
+  /* ----------------------- *
+   * Parse input arguments   *
+   * ----------------------- */
+  cout << "OrganL 1.3 development | "<< ORGANL_VERSION << " | " << __DATE__ << " " << __TIME__ << endl;
+  cout << "---------------------------------------------" << endl;
+  cout << "Cite: Allolio, Fábián, Dostalík, Biophys. J.  " << endl;
+  cout << "https://doi.org/10.1016/j.bpj.2024.04.028" << endl;
+  cout << "---------------------------------------------" << endl;
 
-    FaceVertexMesh fvm;
-    Energy *dchf;
-     LipidDB ldb;
-    bool bne=false;
-    bool tau=false;
-    bool mix=false;
-    Membrane *pmmb;
-    if(argc>2)
-    {
-        if(strcmp(argv[2],"ADE")==0)
-        {
-           dchf=new DCADEHelfrichEnergy;
-           cout << "ADE Energy " << endl;
-        }
-       else if(strcmp(argv[2],"CHF")==0)
-        {
-           dchf=new ConstraintHelfrichEnergy;
-           cout << "Constrained Helfrich Energy " << endl;
+  if (argc <= 1) {
+    // No arguments: run an example
+    cout << "No input file specified. Usage is organl {filename.obj | MULTI } [ ADE | "
+            "CHF | EAP | EAH | DCH | DCG | CYL | SPH | DGO | SLACK ] [ LIP ] [ BNE | TAU ] \n";
+    exit(-1);
+  }
+  string filename;
 
-        }
-        else if(strcmp(argv[2],"EAH")==0)
-        {
-           dchf=new ElasticAreaHelfrichEnergy ;
-           cout << "Elastic Area  Helfrich Energy " << endl;
-        }
-           else if(strcmp(argv[2],"EAP")==0)
-        {
-           dchf=new HelfrichElasticAreaPressure ;
-           cout << "Pressure + Elastic Area Helfrich Energy " << endl;
-        }
-           else if(strcmp(argv[2],"DCG")==0)
-        {
-           dchf=new DoubleConstraintGHelfrichEnergy;    
-           cout << " Doubly Constrained Helfrich Energy with Gaussian Curvature" << endl;
-           cout << " Bonnet-Boundary terms are OFF by default" << endl;
-        }
-            else if(strcmp(argv[2],"DCH")==0)
-        {
-           dchf=new DoubleConstraintHelfrichEnergy ;
-             cout << "Constrained Helfrich Energy with Area Elasticity" << endl;
-        }
-          else if(strcmp(argv[2],"LIP")==0)
-        {
-            mix=true;
-            dchf=new DoubleConstraintHelfrichEnergy;
-        }
-              else if(strcmp(argv[2],"BNE")==0)
-        {
-            bne=true;
-            dchf=new DoubleConstraintHelfrichEnergy;
-        }
-                      else if(strcmp(argv[2],"TAU")==0)
-        {
-            tau=true;
-            dchf=new DoubleConstraintHelfrichEnergy;
-        }
+  FaceVertexMesh* fvm;
+  Energy *dchf;
+  LipidDB *ldb = NULL;
+  bool bne = false;
+  bool tau = false;
+  bool mix = false;
+  bool multi = false;
+  bool ldbloaded = false;
+  int Entitycounter = 0;
+  int counter=0;
+  Membrane *pmmb;
+  char *meshname;
+  char *functional;
+  char type[]="MEMB";
+  string current;
+  vector<string> line;
+  ifstream hfile;
+  Simulation sim;
+  SimulationSetup setup;
+  InteractionFactory ifac;
 
-        else {
-            cout << "Cannot understand Energy Functional selection exiting. " << endl;
-            exit(-1);
-         }
-    
-    }
-       else {
-            dchf=new DoubleConstraintHelfrichEnergy;
-             cout << "Constrained Helfrich Energy with Area Elasticity" << endl;}
+  if(strcmp(argv[1], "MULTI") !=0)
+  {
+     filename=argv[0];
+     line.resize(argc-1);
+     int i=1;
+     while(i<argc)
+     {line[i-1]=argv[i]; i++;}
+     Entitycounter=1;
+  }
+  else{multi=true;
+  Entitycounter=0;
+  cout << "MULTI ENTITY SIMULATION REQUESTED. Reading mesh list from entities.txt..." << endl;
+  hfile.open("entities.txt");
+  if (hfile.fail())
+    exit(-1);
+
+  while (!hfile.eof()) {
+    getline(hfile, current);
+    Entitycounter++;
+  }
+  Entitycounter--;
+  hfile.clear();
+  hfile.seekg(0);
+  getline(hfile, current);
+  Tokenize(current, &line, " \t\r");
+  }
+   setup.ReserveEntities(Entitycounter);
+  sim.Moves.resize(Entitycounter);
  
-    if(argc>3)
-    {
-          if(strcmp(argv[3],"LIP")==0)
-        {
-            mix=true;
-        }
-         if(strcmp(argv[3],"BNE")==0)
-        {
-            bne=true;
-        }
-            if(strcmp(argv[3],"TAU")==0)
-        {
-            tau=true;bne=false;
-        }
+  cout << "READING CONTROL PARAMS from control.txt..." << endl;
+  if (!setup.ReadProperties("control.txt")) {
+    cout << "ERROR: FAILED TO READ CONTROL PARAMETERS from control.txt: File "
+            "not found"
+         << endl;
+    exit(-1);
+  };
+  if (setup.getEffectiveLipidModel()) {
+      cout << "Using Effective Lipid DB Model" << endl;
+      ldb = new EffectiveLipidDB();
+  } else {
+      ldb = new LipidDB();
+  }
+  while(counter<Entitycounter)
+  {
+  filename=line[0];
+  if (line.size() > 1) {
+    if (strcmp(line[1].c_str(), "ADE") == 0) {
+      dchf = new DCADEHelfrichEnergy;
+      cout << "ADE Energy " << endl;
+    } else if (strcmp(line[1].c_str(), "CHF") == 0) {
+      dchf = new ConstraintHelfrichEnergy;
+      cout << "Constrained Helfrich Energy " << endl;
 
-    }
-    
-   if(argc>4)
-    {
-          if(strcmp(argv[4],"LIP")==0)
-        {
-            mix=true;
-        }
-         if(strcmp(argv[4],"BNE")==0)
-        {
-            bne=true;
-        }
-          if(strcmp(argv[4],"TAU")==0)
-        {
-            tau=true;bne=false;
-        }
-
-    }
-    
-    
-    
-    
-    if (!fvm.LoadObj(filename)) {
-        cout << "ERROR: file " + filename + " could not be loaded!" << endl;
-        return 1;
-    }
-     Energy &chf=*dchf;
-  
-      if(mix)
-    {
-      cout << "LIPID MIXING ENABLED" << endl;
-      if(!ldb.LoadLipids("lipids.txt"))
-      {cerr << "Failed to load lipid database expected in lipids.txt. File not found" << endl; exit(-1);}
-      cout << "LIPIDS INCLUDED" << endl;
-     ldb.DisplayLipids();
-      pmmb= new MixedMembrane(chf);
-    }
-    else
-    {
-      pmmb= new Membrane(chf);
-    }
-    
-    /* ----------------------- *
-     * Set up stuff... *
-     * ----------------------- */
-    Membrane &mmb=*pmmb;
-    mmb.FromMesh(fvm);
-    if(mix)
-              ((MixedMembrane*) pmmb)->SetLipids(&ldb);
-
-  //  PrintMeshAngles(&fvm);
-
-   
-    double avglength=0;
-    for(int i=0; i!=fvm.edges.size();i++)
-    {
-        avglength+=(fvm.vertices[fvm.edges[i].vertA].pos-fvm.vertices[fvm.edges[i].vertB].pos).abs();
-    }
-    avglength/=fvm.edges.size();
-    cout << "INFO: Average Edge Length" << avglength<< endl;
- 
-    /*
-     *
-     */
-    cout << "READING FACE PROPERTIES" << endl;
-    if(!mmb.ReadFaceProperties("props.txt")) { cout << "ERROR: FAILED TO READ FACE PROPERTIES from props.txt" << endl; exit(-1);}
-    cout << "------------- END FACE PROPERTIES" << endl;
-    cout << " READING BLOCKS from blocks.txt" << endl;
-    if(!ParseBlocks("blocks.txt",&mmb)) cout << "No blocks.txt file read. Leaving geometry free" << endl ;
-    cout << "------------- END BLOCKS" << endl;
-    
-    if(bne)
-    {
-      cout << "ADDING GAUSS-BONNET GEODESIC EDGE TERMS" << endl;
-      BonnetEdgeFactory bnef;
-      pmmb->setBoundaryEnergy(bnef); 
-    }
-     if(tau)
-    {
-      cout << "ADDING LINE-TENSION EDGE TERMS" << endl;
-      TauEdgeFactory tnef;
-      pmmb->setBoundaryEnergy(tnef); 
+    } else if (strcmp(line[1].c_str(), "EAH") == 0) {
+      dchf = new ElasticAreaHelfrichEnergy;
+      cout << "Elastic Area  Helfrich Energy " << endl;
+    } else if (strcmp(line[1].c_str(), "EAP") == 0) {
+      dchf = new HelfrichElasticAreaPressure;
+      cout << "Pressure + Elastic Area Helfrich Energy " << endl;
+    } else if (strcmp(line[1].c_str(), "DCG") == 0) {
+      dchf = new DoubleConstraintGHelfrichEnergy;
+      cout << " Doubly Constrained Helfrich Energy with Gaussian Curvature"
+           << endl;
+      cout << " Bonnet-Boundary terms are OFF by default" << endl;
+       } else if (strcmp(line[1].c_str(), "DGO") == 0) {
+      dchf = new DoubleConstraintGOsmHelfrichEnergy;
+      cout << " Doubly Constrained Helfrich Energy with Gaussian Curvature and Osmotic Pressure"
+           << endl;
+      cout << " Bonnet-Boundary terms are OFF by default" << endl;
+    } else if (strcmp(line[1].c_str(), "SLACK") == 0) {
+      dchf = new SlackHelfrichEnergy;
+      cout << " Slack Double Constrained Helfrich Energy with Gaussian Curvature and Osmotic Pressure"
+           << endl;
+      cout << " Bonnet-Boundary terms are OFF by default" << endl;
+      }
+      else if (strcmp(line[1].c_str(), "DCH") == 0) {
+      dchf = new DoubleConstraintHelfrichEnergy;
+      cout << "Constrained Helfrich Energy with Area Elasticity" << endl;
+    } else if (strcmp(line[1].c_str(), "SPH") == 0) {
+      dchf = new DCHSphereEnergy;
+      cout << "DCH Energy with Spherical Restraint" << endl;
+    } else if (strcmp(line[1].c_str(), "CYL") == 0) {
+      dchf = new DCHCylinderEnergy;
+      cout << "DCH Energy with Cylinder Restraint" << endl;
+    } else if (strcmp(line[1].c_str(), "LIP") == 0) {
+      mix = true;
+      dchf = new DoubleConstraintHelfrichEnergy;
+    } else if (strcmp(line[1].c_str(), "BNE") == 0) {
+      bne = true;
+      dchf = new DoubleConstraintHelfrichEnergy;
+    } else if (strcmp(line[1].c_str(), "TAU") == 0) {
+      tau = true;
+      dchf = new DoubleConstraintHelfrichEnergy;
     }
 
-  
-
-    Simulation sim;
-    SimulationSetup setup;
-    cout << "READING CONTROL PARAMS" << endl;
-    if(!setup.ReadProperties("control.txt")) { cout << "ERROR: FAILED TO READ CONTROL PARAMETERS from control.txt: File not found" << endl; exit(-1);};
-    bool dvmonlyflag=setup.DeepVertexOnly();
-    setup.SetEnergyParams(&chf);
-    if(setup.DomainTension())
-    {
-            if(bne)
-    {
-      cout << "ADDING GAUSS-BONNET GEODESIC DOMAIN TERMS" << endl;
-      BonnetEdgeFactory bnef;
-      pmmb->setBoundaryEnergy(bnef,true); 
-    }
-     if(tau)
-    {
-      cout << "ADDING LINE-TENSION DOMAIN TERMS" << endl;
-      TauEdgeFactory tnef;
-      pmmb->setBoundaryEnergy(tnef,true); 
-    }
-
-    }
-    sim.SetUp(setup);
-    fvm.SaveObj("ttt.obj");
-    mmb.WritePlot("out.plt",10);
-    sim.AddEntity(&mmb);
-    ANormalMove anormal;
-    VertexMove vertex; 
-    DeepVertexMove dvm; 
-    AlexanderMove rmsh;
-    LipidMixMove lmm;
-    
-    // Defaults
-    lmm.maxstepsz=0.1;
-    dvm.maxstepsz=avglength;
-    vertex.maxstepsz=avglength*1.2;
-    if(dvmonlyflag)   {
-	    cout << "Using DeepVertexMove only" <<endl;
-	    sim.Moves.push_back(&dvm);
-    }
     else {
-	    sim.Moves.push_back(&vertex);
-   	    sim.Moves.push_back(&anormal);
-         }
-    if(mix) sim.Moves.push_back(&lmm);
-    sim.Remesher=&rmsh;
-    sim.Init();
-    if(chf.defaults.size()>1 and chf.lambdas.size()>1 ) {
-        cout << " A0 " << chf.defaults[0] << " LAMBDA A " << chf.lambdas[0]<<endl;
-        cout << " V0 " << chf.defaults[1] << " LAMBDA V " << chf.lambdas[1]<<endl;
+      cout << "Cannot understand Energy Functional selection exiting. " << endl;
+      exit(-1);
     }
-    else if(chf.lambdas.size()>0) {   cout << "LAMBDA 0:" << chf.lambdas[0] << endl;
-    if(chf.lambdas.size()>1)    cout << "LAMBDA 1:" << chf.lambdas[1] << endl;}
-    cout << "Constraint Energy" << endl;
-    mmb.TotalEnergy(2);
-    cout << "Initial Energy" << endl;
-    mmb.TotalEnergy();
-    mmb.TotalEnergy(6);
 
-    sim.Run();
-    mmb.TotalEnergy();
-    mmb.TotalEnergy(1);
-    mmb.WriteVtu("out.vtu", true);            // save as curved elements
-    mmb.WritePlot("out.plt",10);
-    fvm.SaveObj("out.obj");
-    mmb.SaveFaceProperties("props_out.txt");
+  } else {
+    dchf = new DoubleConstraintHelfrichEnergy;
+    cout << "Constrained Helfrich Energy with Area Elasticity" << endl;
+  }
 
-    return 0;
+  if (setup.getEffectiveLipidModel()) {
+    DoubleConstraintGOsmHelfrichEnergy *dgo = dynamic_cast<DoubleConstraintGOsmHelfrichEnergy *>(dchf);
+    if (dgo != NULL) {
+      dgo->setEffectiveLipidModel(true);
+    } else {
+      cerr << "WARNING: EffectiveLipidModel is enabled, but selected energy functional is not DGO. The Cmix (H*K) cross term will be neglected." << endl;
+    }
+  }
+
+  if (line.size() > 2) {
+    if (strcmp(line[2].c_str(), "LIP") == 0) {
+      mix = true;
+    }
+    if (strcmp(line[2].c_str(), "BNE") == 0) {
+      bne = true;
+    }
+    if (strcmp(line[2].c_str(), "TAU") == 0) {
+      tau = true;
+      bne = false;
+    }
+  }
+
+  if ( line.size() > 3) {
+    if (strcmp(line[3].c_str(), "LIP") == 0) {
+      mix = true;
+    }
+    if (strcmp(line[3].c_str(), "BNE") == 0) {
+      bne = true;
+    }
+    if (strcmp(line[3].c_str(), "TAU") == 0) {
+      tau = true;
+      bne = false;
+    }
+  }
+
+  cout << "READING MESH from " + filename + "...\n";
+  fvm= new FaceVertexMesh;
+  if (!fvm->LoadObj(filename)) {
+    cout << "ERROR: file " + filename + " could not be loaded!" << endl;
+    return 1;
+  }
+  Energy &chf = *dchf;
+
+  if (mix && !ldbloaded) {
+    cout << "LIPID MIXING ENABLED.\nREADING LIPID PROPERTIES from lipids.txt..." << endl;
+    if (!ldb->LoadLipids("lipids.txt")) {
+      cerr << "Failed to load lipid database expected in lipids.txt. File not "
+              "found"
+           << endl;
+      exit(-1);
+    }
+    else { ldbloaded = true ;}
+    // ldb.DisplayLipids();
+    pmmb = new MixedMembrane(chf);
+  } else {
+    pmmb = new Membrane(chf);
+  }
+
+  /* ----------------------- *
+   * Set up stuff... *
+   * ----------------------- */
+  //Membrane &mmb = *pmmb;
+  pmmb->FromMesh(*fvm);
+  pmmb->SaveToFile("test"+to_string(counter)+".obj");
+  if (mix)
+    ((MixedMembrane *)pmmb)->SetLipids(ldb);
+  /*
+   *
+   */
+  if(!multi)
+  {
+  cout << "READING FACE PROPERTIES from props.txt..." << endl;
+  if (!pmmb->ReadFaceProperties("props.txt")) {
+    cout << "ERROR: FAILED TO READ FACE PROPERTIES from props.txt" << endl;
+    exit(-1);
+      cout << "READING BLOCKS from blocks.txt..." << endl;
+  if (!ParseBlocks("blocks.txt", pmmb))
+    cout << "No blocks.txt file read. Leaving geometry free" << endl;
+  }
+  }
+  else
+  {
+  cout << "READING FACE PROPERTIES from props"<<counter<<".txt..." << endl;
+  if (!pmmb->ReadFaceProperties("props"+to_string(counter)+".txt")) {
+    cout << "ERROR: FAILED TO READ FACE PROPERTIES from props"<<counter<<".txt" << endl;
+    exit(-1);
+    cout << "READING BLOCKS from blocks"<<counter<<".txt..." << endl;
+    if (!ParseBlocks("blocks"+to_string(counter)+".txt", pmmb))
+    cout << "No blocks"<<counter<<".txt file read. Leaving geometry free" << endl;
+  }
+      
+  }
+
+  if (bne) {
+    cout << "ADDING GAUSS-BONNET GEODESIC EDGE TERMS" << endl;
+    BonnetEdgeFactory *bnef=new BonnetEdgeFactory;
+    pmmb->setBoundaryEnergy(*bnef);
+  }
+  if (tau) {
+    cout << "ADDING LINE-TENSION EDGE TERMS" << endl;
+    TauEdgeFactory *tnef=new TauEdgeFactory;
+    pmmb->setBoundaryEnergy(*tnef);
+  }
+  if (setup.DomainTension()) {
+    if (bne) {
+      cout << "ADDING GAUSS-BONNET GEODESIC DOMAIN TERMS" << endl;
+      BonnetEdgeFactory *bnef=new BonnetEdgeFactory;
+      pmmb->setBoundaryEnergy(*bnef, true);
+    }
+    if (tau) {
+      cout << "ADDING LINE-TENSION DOMAIN TERMS" << endl;
+      TauEdgeFactory *tnef=new TauEdgeFactory;
+      pmmb->setBoundaryEnergy(*tnef, true);
+    }
+  }
+  setup.SetEnergyParams(&chf,counter);
+  ANormalMove *anormal;
+  VertexMove *vertex;
+  DeepVertexMove *dvm;
+  LipidMixMove *lmm;
+  
+  bool dvmonlyflag = setup.DeepVertexOnly();
+  // Defaults
+  if (dvmonlyflag) {
+    cout << "Using DeepVertexMove only" << endl;
+    dvm=new DeepVertexMove;
+    dvm->maxstepsz = 0.1;
+    sim.Moves[counter].push_back(dvm);
+  } else {
+    anormal=new ANormalMove;
+    vertex=new VertexMove;
+    vertex->maxstepsz = 0.1 * 1.2;
+    sim.Moves[counter].push_back(vertex);
+    //sim.Moves[counter].push_back(vertex);
+
+    sim.Moves[counter].push_back(anormal);
+  }
+  if (mix)
+  {   lmm=new LipidMixMove; 
+      lmm->maxstepsz = 0.1;
+      sim.Moves[counter].push_back(lmm);
+      if(setup.getProteinsBlocked()) lmm->protmove=false;
+  }
+
+   sim.AddEntity(pmmb);
+   // Adding Moves
+   
+  // Done Reading.
+  counter++;
+  if(multi)
+    {  //  string current;
+        line.clear();
+        getline(hfile, current);
+       Tokenize(current, &line, " \t\r");
+    }
+  }
+
+  cout << "----------------------------------------------" << endl;
+  
+  cout << "GLOBAL" << endl;
+   
+  cout << "READING INTERACTION TABLE from interaction.txt" << endl;
+  bool interactions=true;
+  if(! ifac.LoadInteractionTable("interaction.txt"))
+    { cout << "No interactions.txt file found. Disabling tabulated through space interactions" << endl; interactions=false;}
+  
+  
+  
+  if(interactions)
+  {
+    cout << "ADDING THROUGH SPACE INTERACTIONS" << endl;
+    sim.interaction=&ifac;
+  }
+ 
+ 
+  
+  AlexanderMove rmsh;
+  sim.SetUp(setup);
+  sim.Remesher = &rmsh;
+  sim.Init();
+  
+
+
+  string OutputFolder = "output";
+  if (fs::is_directory(OutputFolder) and fs::exists(OutputFolder)) {
+    // If folder exists, it deletes the directory and its content first
+    fs::remove_all(OutputFolder);
+  }
+  fs::create_directory(OutputFolder);
+  cout << "RUN?" << endl;
+  sim.Run();
+
+  return 0;
 }

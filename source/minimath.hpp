@@ -1,30 +1,32 @@
+typedef float ttype;
 struct triple
 { 
     triple()
     {}
 
-    triple(double *in)
+    triple(ttype *in)
     {
         x=*in;
         y=*(in+1);
         z=*(in+2);
     }
 
-    triple(double a, double b, double c)
+    triple(ttype a, ttype b, ttype c)
     {
     x=a;y=b;z=c;    
     }
 
     union
     {
-        double p[3];
+        ttype p[3];
         struct
         {
-            double x;
-            double y;
-            double z;
+            ttype x;
+            ttype y;
+            ttype z;
         };
     };   
+    
 
     triple operator-(const triple &b)
     {
@@ -52,8 +54,17 @@ struct triple
         t.z=this->z+b.z;
         return t;
     }
+    
+       triple operator+=(const triple &b)
+    {
+       // triple t;
+        this->x=this->x+b.x;
+        this->y=this->y+b.y;
+        this->z=this->z+b.z;
+        return *this;
+    }
 
-    triple operator*(double b)
+    triple operator*(ttype b)
     {
         triple t;
         t.x=this->x*b;
@@ -62,7 +73,7 @@ struct triple
         return t;
     }
 
-    triple operator/(double b)
+    triple operator/(ttype b)
     {
         triple t;
         t.x=this->x/b;
@@ -72,16 +83,16 @@ struct triple
     }
   
      // Scalar Product
-     double operator*(const triple &b)
+     ttype operator*(const triple &b)
      {
-        double t=0;
+        ttype t=0;
         t+=x*b.x;
         t+=y*b.y;
         t+=z*b.z;
         return t;
      }
 
-    double abs()
+    ttype abs()
     {
         return sqrt(x*x+y*y+z*z);
     }
@@ -95,16 +106,16 @@ struct triple
         return r;
     }
 
-    double distanceSquared(triple &t)
+    ttype distanceSquared(triple &t)
     {
-        double res = 0;
+        ttype res = 0;
         res += (this->x - t.x)*(this->x - t.x);
         res += (this->y - t.y)*(this->y - t.y);
         res += (this->z - t.z)*(this->z - t.z);
         return res;
     }
 
-    double distance(triple &t)
+    ttype distance(triple &t)
     {
         return sqrt(distanceSquared(t));
     }
@@ -120,7 +131,7 @@ struct Matrix3
 {
     triple row[3];
 
-    double p(int i,int j)
+    ttype p(int i,int j)
     {
         return this->row[i].p[j];
     }
@@ -130,7 +141,7 @@ struct Matrix3
         this->row[i].p[j]=val;
     }
 
-    Matrix3 operator*(double l)
+    Matrix3 operator*(ttype l)
     { 
         Matrix3 mat;
         mat.row[0]=this->row[0]*l;
@@ -139,7 +150,7 @@ struct Matrix3
         return mat;    
     }
 
-    Matrix3 operator/(double l)
+    Matrix3 operator/(ttype l)
     { 
         Matrix3 mat;
         mat.row[0]=row[0]/l;
@@ -160,7 +171,7 @@ struct Matrix3
     double det()
     {
         Matrix3 *m=this;
-        double dval= m->p(0, 0) * (m->p(1, 1) * m->p(2, 2) - m->p(2, 1) * m->p(1, 2)) -
+        ttype dval= m->p(0, 0) * (m->p(1, 1) * m->p(2, 2) - m->p(2, 1) * m->p(1, 2)) -
              m->p(0, 1) * (m->p(1, 0) * m->p(2, 2) - m->p(1, 2) * m->p(2, 0)) +
              m->p(0, 2) * (m->p(1, 0) * m->p(2, 1) - m->p(1, 1) * m->p(2, 0));
 	    return dval;
@@ -169,7 +180,7 @@ struct Matrix3
     Matrix3 inv()
     {
         // computes the inverse of a matrix m
-        double invdet = 1 / det();
+        ttype invdet = 1 / det();
         Matrix3 *m=this;
         Matrix3 minv; // inverse of matrix m
         minv.setp(0, 0, (m->p(1, 1) * m->p(2, 2) - m->p(2, 1) * m->p(1, 2)) * invdet);

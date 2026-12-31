@@ -1,138 +1,235 @@
 class CustomDepEnergy {
   public:
     virtual double eval(bool tay) = 0;
-    virtual bool store() = 0;
-    virtual bool restore() = 0;
-    void *next; // Interface for linking Energies
-    double tray;
-    double stored;
-    map<string, double>
-        props; // This to store, e.g. Geodesic curvature if necessary.
-};
-
-class TrivialEdge : public CustomDepEnergy {
-  public:
-    EdgeProperty *EP;
-    double eval(bool tay) override {
-      if (tay)
-        tray = 1.0;
-      else
-        stored = 1.0;
-      return 1.0;
-    }
-    bool store() override {
+    virtual bool restore()= 0;          // Restores the dependencies after Remeshing
+    virtual void setTriangle() = 0;
+    void *linkEnergy = nullptr;                   // Interface for linking Energies
+    double tray=0.0, stored=0.0;
+    double Correctn=0.0, Try_Correctn=0.0;        // Reserved for correctn term calculations in MC
+    Property *ep = nullptr;                         // Parent Energy Properties
+    bool store() {
       stored = tray;
+      Correctn = Try_Correctn;
       return true;
     }
+    /**
+     * @brief Used to filter out various CustomDepEnergy.
+     * 
+     * @param inp 0 / 1 / 2 !RESERVED! for Area / Volume / Curvature from deepProps on MC steps.
+     * @param inp otherwise use depsCategory values
+     */
+    virtual bool hasDeep (int inp){return false;}
 };
-
 class CustomDepEnergyFactory {
   public:
     virtual CustomDepEnergy *GetNew(void *parent) = 0;
 };
 
-class BonnetEdge : public CustomDepEnergy {
+class CustomEdgeEnergy : public CustomDepEnergy {
   public:
-    void setTriangle(NTriangle *n) {
-      nt = n;
-      v1 = nt->v[edgeindex];
-    }
+    triple *edgeVertA = nullptr, *edgeVertB = nullptr;    // Consider `edgeDir` for boundary direction!
+    NTriangle *nt1 = nullptr, *nt2 = nullptr;
+    int edgeindex1 = INVALID_INDEX, edgeindex2 = INVALID_INDEX;   // index of boundary `c` of `nt` | 0 reserved for Chainboundary()
+    int edgeDir = INVALID_INDEX;                // orientation of edge wrt the boundary; if 1 - requires swapping
     void setParent(EdgeEnerProperty *eep) { ep = eep; }
+    void setTriangle() override {
+      // Peel Vertex Addresses from mesh.
+      FaceVertexMesh *fvm = (FaceVertexMesh *)((Property *)(ep->parent))->ptype->parent;
+      Edge *edge = (Edge *)((Property *)(ep->parent))->content;
+      edgeVertA = &fvm->vertices[edge->vertA].pos;
+      edgeVertB = &fvm->vertices[edge->vertB].pos;
+
+      // ---- Set Triangle inside Boundary ---------- //
+      Property *epPrnt = (Property *)ep->parent;
+      vector <NTriangle *> ntDeps;
+      for (auto dep : epPrnt->deps)
+        if (dep->depsCategory == FACE_ENER_PROP) 
+          ntDeps.push_back((NTriangle *)dep->content);
+
+      if (ntDeps.size() == 1) 
+        nt1 = ntDeps[0];
+      else if (ntDeps.size() == 2) {
+        // Orientation required to match normals of adjacent
+        // faces along line of integration for eg in IntMeanCurvCorrtn
+        triple edgeVector, testnt, normal;
+
+        edgeVector = (edgeDir == 0) ? 
+            (*edgeVertB - *edgeVertA) : (*edgeVertA - *edgeVertB);
+        
+        auto posVert = ntDeps[0]->v;
+        if (posVert[2] == edgeVertA)
+          testnt = (posVert[1] == edgeVertB) ? 
+              *posVert[0] - *edgeVertA : *posVert[1] - *edgeVertA;
+        else if (posVert[2] == edgeVertB)
+          testnt = (posVert[1] == edgeVertA) ?
+              *posVert[0] - *edgeVertA : *posVert[1] - *edgeVertA;
+        else
+          testnt = *posVert[2] - *edgeVertA;
+
+        testnt = testnt % edgeVector;
+        
+        normal = *ntDeps[0]->n[0];
+        if (testnt * normal < 0.0) {
+          nt1 = ntDeps[0];
+          nt2 = ntDeps[1];
+        } else {
+          nt1 = ntDeps[1];
+          nt2 = ntDeps[0];
+        }
+        
+        // Rebuild Edge index for nt2:
+        edgeindex2 = edgeIndexDetect(nt2);
+
+      } else {
+        cout << "\n-----------------\n"
+             << "Developer Error: FACE_ENER_PROP in `depsCategory` more than 2!\n"
+             << "SEGFAULT imminent!"
+             << "\n-----------------------------\n";
+      }
+
+      // Rebuild Edge index for nt1:
+      edgeindex1 = edgeIndexDetect(nt1);
+
+    }
+
+    bool restore() override {
+      Property *edgep = (Property *)ep->parent;
+      NTriangle *ntnew = NULL;
+      // // Find and Set new triangles
+      // bool found = false;
+      // for (int i = 0; i != edgep->deps.size(); i++) {
+      //   if (edgep->deps[i]->ptype->collidable) {
+      //     ntnew = (NTriangle *)edgep->deps[i]->content;
+      //     if (edgep->deps[i]->content == (void *)nt1) {
+      //       found = true;
+      //       break;
+      //     }
+      //   }
+      // }
+      // // If triangle has changed fix deplist
+      // if (found != true) {
+      //   ep->deps.clear();
+      //   for (int i = 0; i != edgep->deps.size(); i++) {
+      //     if (edgep->deps[i]->ptype->collidable)
+      //       ep->deps.push_back(edgep->deps[i]);
+      //   }
+      // }
+      // if (ntnew != NULL)
+        setTriangle();
+      return true;
+    }
+  private:
+    int edgeIndexDetect(NTriangle *nt) {
+      // Edge INDEX : Coefficient index     | Implementation
+      // 0 -> 1     : 0                     | +-1     // sign depending on direction
+      // 1 -> 2     : 1                     | +-2     // do (abs(index) - 1) before use
+      // 0 -> 2     : 2                     | +-3
+
+      int redgeindex = -100;
+
+      if (nt->v[0] == edgeVertA)
+        redgeindex = nt->v[1] == edgeVertB ? 1 : 3;
+      else if (nt->v[1] == edgeVertA)
+        redgeindex = nt->v[2] == edgeVertB ? 2 : -1;
+      else if (nt->v[2] == edgeVertA)
+        redgeindex = nt->v[0] == edgeVertB ? -3 : -2;
+      else
+        cout << "\n---------------\n"
+             << "CRITICAL ERROR:\n `CustomEdgeEnergy:edgeIndexDetect` out of range!"
+             << "\n---------------\n";
+
+      if (edgeDir == 1)       // Direction of edgeVertA->edgeVertB wrt the boundary
+        redgeindex = redgeindex * -1;
+
+      return redgeindex;
+    }
+};
+
+class BonnetEdge : public CustomEdgeEnergy {
+  public:
     double eval(bool tay) override {
-      double kg = nt->GetProperty("kappag");
-      double tau = nt->GetProperty("tau");
+      double kg = nt1->GetProperty("kappag");
+      double tau = nt1->GetProperty("tau");
       double l;
       // 1, Line
       double rv = kg * Fourpoint(&l);
       // 2. Corner Turning for Discontinous tangent.
-      Property *e = (Property *)next;
+      CustomEdgeEnergy *e = (CustomEdgeEnergy *)linkEnergy;
       rv += crosstan(e) * kg;
-      // DEBUG
-
-      //       cout << "DBG100" << endl;
-      //
-
       rv += tau * l;
+
+      nt1->SetProperty("JKDebug", rv);
       if (tay)
         tray = rv;
       else
         stored = rv;
       return rv;
     }
-    bool store() override {
-      stored = tray;
-      return true;
-    }
-    bool restore() override {
-      Property *edgep = (Property *)ep->parent;
-      NTriangle *ntnew = NULL;
-      // Find and Set new triangles
-      bool found = false;
-      for (int i = 0; i != edgep->deps.size(); i++) {
-        if (edgep->deps[i]->ptype->collidable) {
-          ntnew = (NTriangle *)edgep->deps[i]->content;
-          if (edgep->deps[i]->content == (void *)nt) {
-            found = true;
-            break;
-          }
-        }
+    bool hasDeep (int inp) override {
+      switch(inp) {
+        case (EDGE_ENER_PROP): 
+          return true;
+        default:
+          return false;
       }
-      // If triangle has changed fix deplist
-      if (found != true) {
-        ep->deps.clear();
-        for (int i = 0; i != edgep->deps.size(); i++) {
-          if (edgep->deps[i]->ptype->collidable)
-            ep->deps.push_back(edgep->deps[i]);
-        }
-      }
-      triple *v1old = v1;
-      if (ntnew != NULL) {
-        setTriangle(ntnew);
-        // Rebuild Edge index:
-        int faceind = -1;
-        for (int l = 0; l != 3; l++) {
-          if (ntnew->v[l] == v1old) {
-            edgeindex = l;
-            break;
-          }
-        }
-        return true;
-      } else
-        return false;
     }
-    int edgeindex;
-
   private:
-    double crosstan(Property *e) {
+    double crosstan(CustomEdgeEnergy *e) {
       triple dist;
       triple t1, t2;
       triple norm;
+
+      int edgeind1 = abs(edgeindex1) - 1;
+
       // Eval my own tan at x=1;
-      if (edgeindex == 2) {
-        dist = *nt->v[2] - *nt->v[0];
-        norm = *nt->n[2];
+      if (edgeindex1 > 0) {
+        if (edgeind1 == 2) {
+          dist = *nt1->v[2] - *nt1->v[0];
+          norm = *nt1->n[0];
+        } else {
+          dist = *nt1->v[edgeind1 + 1] - *nt1->v[edgeind1];
+          norm = *nt1->n[edgeind1 + 1];
+        }
       } else {
-        dist = *nt->v[edgeindex + 1] - *nt->v[edgeindex];
-        norm = *nt->n[edgeindex + 1];
+        if (edgeind1 == 2) {
+          dist = *nt1->v[0] - *nt1->v[2];
+          norm = *nt1->n[2];
+        } else {
+          dist = *nt1->v[edgeind1] - *nt1->v[edgeind1 + 1];
+          norm = *nt1->n[edgeind1];
+        }
       }
-      if (nt->healthyEdge[edgeindex])
-        t1 = dist + (nt->c[edgeindex]);
+      if (nt1->healthyEdge[edgeind1])
+        t1 = dist + (nt1->c[edgeind1]);
       else {
-        t1 = dist + nt->c[edgeindex] + (nt->c[edgeindex + 3]) * 2.0;
+        vector <triple> c(10);
+        nt1->giveC(0.0, 0.0, &c);
+        t1 = dist + c[edgeind1] + (c[edgeind1 + 3]) * 2.0;
       }
 
       // Eval the other tan at x=0;
-      NTriangle *nt2 = (NTriangle *)e->deps[0]->content; // Not safe, dude
-      int edgeind2 = e->state;
-      if (edgeind2 == 2)
-        dist = *nt2->v[2] - *nt2->v[0];
-      else
-        dist = *nt2->v[edgeind2 + 1] - *nt2->v[edgeind2];
+      NTriangle *nt_adj = (NTriangle *)e->nt1;
+      int ei2 = e->edgeindex1;
+      int edgeind2 = abs(ei2) - 1;
+      
+      if (ei2 > 0) {
+        if (edgeind2 == 2)
+          dist = *nt_adj->v[2] - *nt_adj->v[0];
+        else
+          dist = *nt_adj->v[edgeind2 + 1] - *nt_adj->v[edgeind2];
+      } else
+        if (edgeind2 == 2)
+          dist = *nt_adj->v[0] - *nt_adj->v[2];
+        else
+          dist = *nt_adj->v[edgeind2] - *nt_adj->v[edgeind2 + 1];
 
-      if (nt->healthyEdge[edgeind2]) {
-        t2 = dist - (nt2->c[edgeind2]);
+
+      if (nt_adj->healthyEdge[edgeind2]) {
+        t2 = dist - (nt_adj->c[edgeind2]);
       } else {
-        t2 = dist - nt2->c[edgeind2] - (nt2->c[edgeind2 + 3]);
+        vector <triple> c(10);
+        nt_adj->giveC(0.0, 0.0, &c);
+        t2 = dist - c[edgeind2] - (c[edgeind2 + 3]);
       }
       t1 = t1 / t1.abs();
       t2 = t2 / t2.abs();
@@ -140,41 +237,55 @@ class BonnetEdge : public CustomDepEnergy {
       int sgn = 1;
       if (norm * (t1 % t2) < 0)
         sgn = -1;
-      return acos(t1 * t2) * sgn;
+      return acos(fmin(t1 * t2, 1.0)) * sgn;
     }
-    double evol(const double x, double *l) {
+    double evol(const double y, double *l) {
       // We'll do this the dumb way:
       // d^T/ds = d T^/dt * dt/ds.
       triple t; // Tangent vector
       triple dt;
-      triple norm;
-      triple c; // curvature vector
-      triple dist;
-      double dtds;
-      if (edgeindex == 2)
-        dist = *nt->v[2] - *nt->v[0];
-      else
-        dist = *nt->v[edgeindex + 1] - *nt->v[edgeindex];
+      triple norm, dist;
+      double t_abs, x;
+      int edgeind1 = abs(edgeindex1) - 1;
+      if (edgeindex1 < 0)
+        x = 1.0 - y;
+      else 
+        x = y;
 
-      if (nt->healthyEdge[edgeindex]) {
-        t = dist + (nt->c[edgeindex]) * (2 * x - 1);
-        dt = nt->c[edgeindex] * (2.0); // a constant!
-      } else {
-        t = dist + nt->c[edgeindex] * (2 * x - 1) +
-            (nt->c[edgeindex + 3]) * (3 * x * x - 1);
-        dt = nt->c[edgeindex] * (2.0) + (nt->c[edgeindex + 3]) * (6 * x);
-      }
-      dtds = 1. / t.abs(); // CHeck this;
-      if (edgeindex == 0)
-        norm = nt->normal(x, 0); // x 0
-      else if (edgeindex == 1)
-        norm = nt->normal(0, x); // 0 x
+      if (edgeDir > 0)
+        if (edgeind1 == 2)
+          dist = *nt1->v[0] - *nt1->v[2];
+        else
+          dist = *nt1->v[edgeind1 + 1] - *nt1->v[edgeind1];
       else
-        norm = nt->normal(x, x); // x x
+          if (edgeind1 == 2)
+          dist = *nt1->v[2] - *nt1->v[0];
+        else
+          dist = *nt1->v[edgeind1] - *nt1->v[edgeind1 + 1];
+
+
+      if (nt1->healthyEdge[edgeind1]) {
+        t = dist + (nt1->c[edgeind1]) * (2 * x - 1);
+        dt = nt1->c[edgeind1] * (2.0); // a constant!
+      } else {
+        vector <triple> c(10);
+        nt1->giveC(0.0, 0.0, &c);
+        t = dist + nt1->c[edgeind1] * (2 * x - 1) +
+            (c[edgeind1 + 3]) * (3 * x * x - 1);
+        dt = c[edgeind1] * (2.0) + (c[edgeind1 + 3]) * (6 * x);
+      }
+      if (edgeind1 == 0)
+        norm = nt1->normal(x, 0);
+      else if (edgeind1 == 1)
+        norm = nt1->normal(1, x);
+      else
+        norm = nt1->normal(x, x);
+      
+      t_abs = t.abs();
+      *l = t_abs;
+
       // https://people.math.wisc.edu/~angenent/561/kgsolutions.pdf
-      *l = 1. / dtds; //
-      return dt * (norm % t) *
-            (dtds * dtds); //*dtds); // Geodesic c// kg Last one removed due to
+      return dt * (norm % t) / (t_abs * t_abs); //*t_abs); // Geodesic c// kg Last one removed due to
                             //line element. --> kg dl
       //  else
     }
@@ -188,108 +299,62 @@ class BonnetEdge : public CustomDepEnergy {
       (*l) += 0.173927422568727 * lincr;
       rv += 0.326072577431273 * evol(0.330009478207572, &lincr);
       (*l) += 0.326072577431273 * lincr;
-      rv += 0.326072577431273 * evol(0.330009478207572, &lincr);
+      rv += 0.326072577431273 * evol(0.6699905217924281, &lincr);
       (*l) += 0.326072577431273 * lincr;
       return rv;
     }
-    NTriangle *nt;
-    EdgeEnerProperty *ep;
-    triple *v1;
-    triple c1, c2, di; // dummy edge coefficients;
-    bool ishealthy;
 };
 
 class BonnetEdgeFactory : public CustomDepEnergyFactory {
   public:
-    CustomDepEnergy *GetNew(void *parent) {
+    CustomDepEnergy *GetNew(void *parent) override {
     EdgeEnerProperty *ep = (EdgeEnerProperty *)parent;
     BonnetEdge *bne = new BonnetEdge;
     bne->setParent(ep);
-    bne->edgeindex = ep->state;
-    for (int i = 0; i != ep->deps.size(); i++) {
-      if (ep->deps[i]->ptype->collidable) {
-        bne->setTriangle((NTriangle *)ep->deps[i]->content);
-        break;
-      }
-    }
-    bne->next = NULL;
+    bne->linkEnergy = NULL;
     return bne;
   }
 };
 
-class TauEdge : public CustomDepEnergy {
+class TauEdge : public CustomEdgeEnergy {
   public:
-    void setTriangle(NTriangle *n) {
-      nt = n;
-      edgeindex = edgeIndexDetect();
-    }
-    void setParent(EdgeEnerProperty *eep) { ep = eep; }
     double eval(bool tay) override {
-      double tau = nt->GetProperty("tau");
+      double tau = nt1->GetProperty("tau");
       // 1, Line
       double rv = tau * Fourpoint();
-      // 2. Corner Turning for Discontinous tangent.
       if (tay)
         tray = rv;
       else
         stored = rv;
       return rv;
     }
-    bool store() override {
-      stored = tray;
-      return true;
-    }
-    int edgeindex;
-
-  private:
-    int edgeIndexDetect() {
-      // Peel Vertex Addresses from mesh.
-      FaceVertexMesh *fvm =
-          (FaceVertexMesh *)((Property *)(ep->parent))->ptype->parent;
-      Edge *edge = (Edge *)((Property *)(ep->parent))->content;
-      v1 = &fvm->vertices[edge->vertA].pos;
-      v2 = &fvm->vertices[edge->vertB].pos;
-      int redgeindex = -1;
-      if ((nt->v[0] == v1) or (nt->v[0] == v2))
-        if ((nt->v[1] == v2) or (nt->v[1] == v1))
-          redgeindex = 0;
-        else
-          redgeindex = 2;
-      else if ((nt->v[1] == v1) or (nt->v[1] == v2))
-        if ((nt->v[2] == v2) or (nt->v[2] == v1))
-          redgeindex = 1;
-        else
-          redgeindex = 0;
-      return redgeindex;
-    }
-    double evol(const double x) {
-      // We'll do this the dumb way:
-      // d^T/ds = d T^/dt * dt/ds.
-      triple t; // Tangent vector
-      triple dt;
-      triple norm;
-      triple c; // curvature vector
-      triple dist;
-      double dtds;
-      //  nt->SetProperty("DBG",100);
-      if (edgeindex == 2)
-        dist = *nt->v[2] - *nt->v[0];
-      else
-        dist = *nt->v[edgeindex + 1] - *nt->v[edgeindex];
-
-      if (nt->healthyEdge[edgeindex]) {
-        t = dist + (nt->c[edgeindex]) * (2 * x - 1);
-      } else {
-        t = dist + nt->c[edgeindex] * (2 * x - 1) +
-            (nt->c[edgeindex + 3]) * (3 * x * x - 1);
+    bool hasDeep (int inp) override {
+      switch(inp) {
+        case (EDGE_ENER_PROP): 
+          return true;
+        default:
+          return false;
       }
-      dtds = 1. / t.abs(); // CHeck this;
+    }
+  private:
+    double evol(const double x) {
+      triple t; // Tangent vector
+      triple dist;
+      int edgeind1 = abs(edgeindex1) - 1;
 
-      // https://people.math.wisc.edu/~angenent/561/kgsolutions.pdf
-      //
-      return 1. / dtds; //*dtds); // Geodesic c// kg Last one removed due to line
-                        //element. --> kg dl
-                        //  else
+      if (edgeind1 == 2)
+        dist = *nt1->v[0] - *nt1->v[2];
+      else
+        dist = *nt1->v[edgeind1 + 1] - *nt1->v[edgeind1];
+
+      if (nt1->healthyEdge[edgeind1]) {
+        t = dist + (nt1->c[edgeind1]) * (2 * x - 1);
+      } else { // Eq (7) of manuscript
+        vector <triple> c(10);
+        nt1->giveC(0.0, 0.0, &c);
+        t = dist + c[edgeind1] * (2 * x - 1) + (c[edgeind1 + 3]) * (3 * x * x - 1);
+      }
+      return t.abs();
     }
     double Fourpoint() {
       // Four-Point Gauss-Legendre Shifted to [0:1] interval
@@ -298,63 +363,122 @@ class TauEdge : public CustomDepEnergy {
       rv += 0.173927422568727 * evol(0.0694318442029737);
       rv += 0.173927422568727 * evol(0.930568155797026);
       rv += 0.326072577431273 * evol(0.330009478207572);
-      rv += 0.326072577431273 * evol(0.330009478207572);
+      rv += 0.326072577431273 * evol(0.6699905217924281);
       return rv;
     }
-    bool restore() override {
-      Property *edgep = (Property *)ep->parent;
-      NTriangle *ntnew = NULL;
-      // Find and Set new triangles
-      bool found = false;
-      for (int i = 0; i != edgep->deps.size(); i++) {
-        if (edgep->deps[i]->ptype->collidable) {
-          ntnew = (NTriangle *)edgep->deps[i]->content;
-          if (edgep->deps[i]->content == (void *)nt) {
-            found = true;
-            break;
-          }
-        }
-      }
-      // If triangle has changed fix deplist
-      if (found != true) {
-        ep->deps.clear();
-        for (int i = 0; i != edgep->deps.size(); i++) {
-          if (edgep->deps[i]->ptype->collidable)
-            ep->deps.push_back(edgep->deps[i]);
-        }
-      }
-      triple *v1old = v1;
-      if (ntnew != NULL) {
-        setTriangle(ntnew);
-        // Rebuild Edge index:
-        int faceind = -1;
-        edgeindex = edgeIndexDetect();
-      }
-      return true;
-    }
-    triple *v1;
-    triple *v2;
-    Property *ep;
-    NTriangle *nt;
-    triple c1, c2, di; // dummy edge coefficients;
-    bool ishealthy;
 };
 
 class TauEdgeFactory : public CustomDepEnergyFactory {
   public:
     CustomDepEnergy *GetNew(void *parent) {
     EdgeEnerProperty *ep = (EdgeEnerProperty *)parent;
-    TauEdge *bne = new TauEdge;
-    bne->setParent(ep);
-    bne->edgeindex = ep->state;
-    for (int i = 0; i != ep->deps.size(); i++) {
-      if (ep->deps[i]->ptype->collidable) {
-        bne->setTriangle((NTriangle *)ep->deps[i]->content);
-        break;
-      }
-    }
-
-    bne->next = NULL;
-    return bne;
+    TauEdge *tau = new TauEdge;
+    tau->setParent(ep);
+    tau->linkEnergy = NULL;
+    return tau;
   }
 };
+
+
+class CustomEdgeTemplate : public CustomEdgeEnergy {
+  public:
+    double eval(bool tay) override {
+      Property *edgep = (Property *)ep->parent;
+
+      if (nt2 == nullptr) {
+        // Avoid Mesh boundary
+        return 0.0;
+      }
+
+      double kappa = 0.5 * (nt1->GetProperty("kappa") + nt2->GetProperty("kappa"));
+      double rv = Fourpoint();
+      rv = 1.0;
+
+      nt1->SetProperty("Tri1", rv);
+      nt2->SetProperty("Tri2", rv);
+
+      if (tay)
+        tray = rv;
+      else {
+        tray = rv;
+        stored = rv;
+      }
+      return rv;
+    }
+    /**
+     * @brief Used to filter out various CustomDepEnergy.
+     * 
+     * @param inp 0 / 1 / 2 !RESERVED! for Area / Volume / Curvature from 
+     * deepProps on MC steps (Used in curvature correction). Otherwise use 
+     * `depsCategory` values.
+     * 
+     */
+    bool hasDeep (int inp) override {
+      switch(inp) {
+        case (EDGE_ENER_PROP):
+          return true;
+        default:
+          return false;
+      }
+    }
+  private:
+    double tangent(const double y) {
+      // Edge INDEX : Coefficient index     | Implementation
+      // 0 -> 1     : 0                     | +-1     // sign depending on direction
+      // 1 -> 2     : 1                     | +-2     // do (abs(index) - 1) before use
+      // 0 -> 2     : 2                     | +-3
+
+      triple t, dist; // Tangent vector
+      double x;
+
+      // Do similar with edgeindex2, nt2 //
+      if (edgeindex1 < 0)
+        x = 1.0 - y;
+      else 
+        x = y;
+
+      int temp = abs(edgeindex1) - 1;
+      if (edgeindex1 > 0)
+        if (temp == 2)
+          dist = *nt1->v[2] - *nt1->v[0];
+        else
+          dist = *nt1->v[temp + 1] - *nt1->v[temp];
+      else
+        if (temp == 2)
+          dist = *nt1->v[0] - *nt1->v[2];
+        else
+          dist = *nt1->v[temp] - *nt1->v[temp + 1];        
+
+
+      if (nt1->healthyEdge[temp])
+        t = dist + (nt1->c[temp]) * (2 * x - 1);
+      else {
+        vector <triple> c(3);
+        nt1->giveC(0.0, 0.0, &c);
+        t = dist + c[temp] * (2 * x - 1) + (c[temp + 3]) * (3 * x * x - 1);
+      }
+      return t.abs();
+    }
+    
+    double Fourpoint() {
+      /// Fourpoint
+      double rv = 0.0;
+      rv += 0.173927422568727 * tangent(0.0694318442029737);
+      rv += 0.173927422568727 * tangent(0.930568155797026);
+      rv += 0.326072577431273 * tangent(0.33000947820757187);
+      rv += 0.326072577431273 * tangent(0.6699905217924281);
+      return rv;
+    }
+};
+class CDEFactoryTemplate : public CustomDepEnergyFactory {
+public:
+  CustomDepEnergy *GetNew(void *parent) {
+    EdgeEnerProperty *ep = (EdgeEnerProperty *)parent;
+    CustomEdgeTemplate *cet = new CustomEdgeTemplate;
+    cet->setParent(ep);
+    cet->setTriangle();
+    cet->linkEnergy = NULL;
+    return cet;
+  }
+};
+

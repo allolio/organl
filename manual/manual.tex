@@ -2,7 +2,7 @@
 
 \usepackage{graphicx}
 %\usepackage{amsmath}
-
+\usepackage{booktabs}
 \usepackage{tcolorbox}
 \usepackage[english]{babel}
 \usepackage[square,numbers]{natbib}
@@ -69,7 +69,7 @@ citecolor=blue
 \title{OrganL User Manual}
 \author{Christoph Allolio, Hina Arif and Jovi K}
 
-\date{Version 1.0 - 26.4.2024}
+\date{Development Version 1.2 - 18 Sep 2024}
 
 \begin{document}
 
@@ -112,7 +112,7 @@ POSSIBILITY OF SUCH DAMAGES.}
 
 
 \begin{tcolorbox}[colback=red!5!white,colframe=red!75!black,title=Warning]
-This is not free software (c) 2020-2024 Christoph Allolio \\
+This is not free software (c) 2020-2024 Christoph Allolio, 2024- Jovi K \\
 The code is subject to the Academic Software Licence (see LICENSE file for details)
 \end{tcolorbox}
 % \begin{enumerate}
@@ -172,7 +172,7 @@ This executable should be portable by default, but may not compile if you use an
 If cmake is not available or fails, it is possible to build a parallel optimized version in one line using GCC:
 \begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
 \begin{verbatim}
-g++ main.cpp -fopenmp -o organl -O3
+g++ -std=c++17 main.cpp -fopenmp -o organl -O3
 \end{verbatim}
 \end{mdframed}
 This has to be executed in the source code directory.
@@ -201,11 +201,100 @@ target_link_libraries(organl "D:/mingw64/bin/libdl.dll")
 If cmake fails for some reason, it is possible to build a parallel optimized version in one line using GCC:
 \begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
 \begin{verbatim}
-g++ ../main.cpp -fopenmp -o organl.exe -O3
+g++ -std=c++17 ../main.cpp -fopenmp -o organl.exe -O3
+\end{verbatim}
+\end{mdframed}
+or use the following for a static code:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+g++ -std=c++17 ../main.cpp -fopenmp -static -o organl.exe -O3 -lgomp -ldl
+\end{verbatim}
+\end{mdframed}
+The build instructions in this subsection has been verified using GNU 13.2.0 and OpenMP 5.0.
+
+\subsection{Building on MacOS with Apple Silicon}
+Start by installing the required dependencies using Homebrew. The default Apple Clang compiler needs to be replaced with GCC since it's required for the project build. Install the necessary packages:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+brew install libomp 
+brew install cmake
 \end{verbatim}
 \end{mdframed}
 
-The build instructions in this subsection has been verified using GNU 13.2.0 and OpenMP 5.0.
+Clone the repository and create a build directory:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+git clone https://gitlab.com/allolio/organelle-modeller.git
+cd organelle-modeller
+git checkout devel
+mkdir your_directory
+cd your_directory
+\end{verbatim}
+\end{mdframed}
+
+The default compiler on MacOS (AppleClang) needs to be explicitly replaced with GCC. Navigate to \inlinecode{your_directory}, then \inlinecode{CMakeFiles} folder, then \inlinecode{CMakeCache.txt} document. Replace the line under "//CXX compiler" with: 
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+CMAKE_CXX_COMPILER:STRING=/usr/local/Cellar/gcc/14.2.0_1/bin/g++-14
+\end{verbatim}
+\end{mdframed}
+Replace the line under "//C compiler" with:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+CMAKE_C_COMPILER:STRING=/usr/local/Cellar/gcc/14.2.0_1/bin/gcc-14
+\end{verbatim}
+\end{mdframed}
+
+Next, you can find your GCC installation path using:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+brew list gcc
+\end{verbatim}
+\end{mdframed}
+
+From the gcc list, choose:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+/usr/local/Cellar/gcc/14.2.0_1/bin/g++-14 
+/usr/local/Cellar/gcc/14.2.0_1/bin/gcc-14
+\end{verbatim}
+\end{mdframed}
+
+Then, in \inlinecode{your_directory}, configure cmake with the appropriate compiler paths:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+cmake -DCMAKE_C_COMPILER=/usr/local/Cellar/gcc/14.2.0_1/bin/gcc-14 \
+    -DCMAKE_CXX_COMPILER=/usr/local/Cellar/gcc/14.2.0_1/bin/g++-14 \
+    ../source
+\end{verbatim}
+\end{mdframed}
+
+Note: The exact path may vary depending on your GCC version. Replace \inlinecode{14.2.0_1} with your installed version if different.
+
+The expected output should include "OPENMP FOUND" and confirmation that build files have been written to your directory: "Build files have been written to: /path/to/your\_directory"
+
+Then build the project:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+make
+\end{verbatim}
+\end{mdframed}
+
+Verify the compiled binary supports needed energy functionals by running:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+./organl
+\end{verbatim}
+\end{mdframed}
+
+The expected output should show usage instructions including available simulation modes:
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+No input file specified. Usage is organl {filename.obj} 
+[ ADE | CHF | EAP | EAH | DCH | DCG | CYL | SPH | DGO | SLACK ] 
+[ LIP ] [ BNE | TAU ]
+\end{verbatim}
+\end{mdframed}
 
 \subsection{Cross-compiling on Linux for MacOS}
 This section aims to explain the setup for cross-compiling with Linux for MacOS in clang using the OSXCross\cite{osxcross} toolchain. For detailed instruction, refer the OSXCross project official \href{https://github.com/tpoechtrager/osxcross?tab=readme-ov-file#how-does-it-work}{Github page}. The build instructions are  - 
@@ -259,9 +348,20 @@ Copy the appropriate \textbf{organl} binary for your platform from \inlinecode{/
 % ./nagata {filename.obj} [ADE | CHF | EAP | DCH ] [ LIP ]
 % \end{verbatim}
 \end{mdframed}
-Here, arguments in curly brackets are necessary, whereas arguments in square brackets are optional. The filename.obj is a mesh file in wavefront obj format. The first set of options in square brackets refers to the choice of energy functional and the [LIP] option in the command line is used to enable lipid mixing. The last two terms refer to separate edge energies.
-If no energy functional is specified, the DCH option is used.
+Here, arguments in curly brackets are necessary, whereas arguments in square brackets are optional. 
+
+To run a simulation, you need to set up the necessary input files and choose an energy functional.
+
+\begin{itemize}
+    \item \textbf{Setup}: Prepare the required \hyperref[sec:input_files]{Input Files} (a mesh file, \inlinecode{props.txt}, and \inlinecode{control.txt}).
+    \item \textbf{Energy}: Select a functional from the available \hyperref[sec:features]{Energy Functionals} (e.g. DCH, ADE) and \hyperref[sec:interactions]{interaction potentials}.
+    \item \textbf{Execution}: Run the command as shown above. See helpful tips in \hyperref[sec:tips]{Tips on Simulation Planning and Execution}.
+    \item \textbf{Analysis}: Monitor progress via the \hyperref[sec:output_files]{Output Files} and visualize results using \hyperref[fig:curved]{Visualization} tools or \hyperref[customtools]{Complementary Tools}.
+\end{itemize}
+
+For a detailed guide on specific flags and parameters, please refer to the respective sections.
 \section{Features}
+\label{sec:features}
 
 The core functionality of the code is to perform Metropolis-Hastings Monte Carlo to sample the Boltzmann distribution of thin-shell energy functionals associated with the deformation of liquid biomembranes.
 
@@ -286,7 +386,7 @@ In this equation, the geometric quantities include mean curvature ($H$), and the
 The program uses $kT$ units. While there is no direct reference to any length scale, we recommend \textrm{nm} as a unit, and recommend to use it when providing lipid specific information. 
 
 \subsection{Implemented Energy Functionals}
-As indicated by the command line options, various energy functionals are available, allowing users to choose the most suitable energy functional for their simulation requirements. Here's a brief overview of the available parameters:
+As indicated by the command line options, various energy functionals are available, allowing users to choose the most suitable energy functional for their simulation requirements. All of the below mentioned functionals have been implemented in addition to the standard Helfrich energy as described in \ref{eq:helf}:
 \\
 %-------------------------------------------------------
 % %are
@@ -296,7 +396,11 @@ As indicated by the command line options, various energy functionals are availab
 % L(H-J_S)^2
 %-------------------------------------------------------------------
 \noindent
-\textbf{CHF (Constrained Helfrich Functional)}
+\subsubsection{CHF (Constrained Helfrich Functional)}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} CHF} \\
+\textbf{Requires}: 2 $\textbf{LAMBDAS}$ and 2 $\textbf{DEF}$ (A$_0$, V$_0$) in \hyperref[sec:control_file]{\inlinecode{control.txt}} \\
+
+\label{chf}
 The CHF represents the pure Helfrich functional with additional constraints implemented using penalities. (So strictly speaking they are restraints.) 
  It can be expressed as
  \begin{equation}
@@ -327,11 +431,11 @@ This means that the penalties $\lambda_i$ can also be assigned physical meaning,
 
 \end{tcolorbox}
 
-\noindent
-\textbf{Requires}: 2 $\textbf{LAMBDAS}$ and 2 $\textbf{DEF}$ (A$_0$ and V$_0$) \\
-\noindent \\
-\vspace{0.2 cm}
-\textbf{DCH (Double Constraint Helfrich): [DEFAULT]}
+\subsubsection{DCH (Double Constraint Helfrich) [DEFAULT]}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} DCH} \\
+\textbf{Requires}: 2 $\textbf{LAMBDAS}$ and 2 $\textbf{DEF}$ (A$_0$, V$_0$) in \hyperref[sec:control_file]{\inlinecode{control.txt}} \\
+
+\label{sec:dch}
 DCH adds an additional \textit{per face} restraint to yield 
 \begin{equation}    
  F_{DCH} = F_{CHF} + \sum_i \frac{K_i}{2}(A_i-A_{0,i})^2 
@@ -361,11 +465,10 @@ This additional constraint can be used to tightly control mesh quality, where ne
     \end{itemize}
 \end{tcolorbox}
 
-\noindent
-\textbf{Requires}: 2 $\textbf{LAMBDAS}$ and 2 $\textbf{DEF}$ (A$_0$ and V$_0$) \\
-\noindent \\
-\vspace{0.2 cm} \\
-\textbf{EAH (Elastic Area Helfrich):}
+\subsubsection{EAH (Elastic Area Helfrich)}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} EAH} \\
+
+\label{sec:eah}
 This functional allows users to study the Helfrich functional without global restraints. It is equivalent to DCH with both $\lambda_i = 0$
 \begin{equation}    
  F_{EAH} = F_{HF} + \sum_i \frac{K_i}{2}(A_i-A_{0,i})^2
@@ -373,11 +476,13 @@ This functional allows users to study the Helfrich functional without global res
  \end{equation}
 \noindent
 This should be the fastest running and simplest energy functional implemented. Unfortunately, the organl command line does not give access $F_{HF}$ directly. The energy can be evaluated from a restart using the tool \begin{verbatim}helfins \end{verbatim} \\
-\noindent
-\textbf{Requires}: 0 $\textbf{LAMBDAS}$ and 0 $\textbf{DEF}$ \\
-\noindent \\
-\vspace{0.2 cm} \\
-\textbf{EAP (Elastic Area Pressure):}
+
+
+\subsubsection{EAP (Elastic Area Pressure):}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} EAP} \\
+ \textbf{Requires}: 0 $\textbf{LAMBDAS}$ and 1 $\textbf{DEF}$ ($p$) in \hyperref[sec:control_file]{\inlinecode{control.txt}}\\
+
+\label{eap}
 The EAP functional can be used to simulate the effect of constant pressure. The extended functional can be expressed as:
  \begin{equation}
  F_{EAP} = F_{HF} - \int_{Vol} \D{V} p + \sum_i \frac{K_i}{2}(A_i-A_{0,i})^2 = F_{EAH} - \int_{Vol} \D{V} p.
@@ -390,13 +495,11 @@ Note, the constant pressure has to be supplied as a \textbf{DEF} and care has to
 
 \end{tcolorbox}
 
-\noindent
-\textbf{Requires}: 0 $\textbf{LAMBDAS}$ and 1 $\textbf{DEF}$ ($p$) \\
-\noindent \\
-\vspace{0.2 cm} \\
-\noindent \\
-\vspace{0.2 cm} \\
-\textbf{DCG (Double Constraint Gaussian Curvature):}
+\subsubsection{DCG (Double Constraint Gaussian Curvature)}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} DCG} \\
+\textbf{Requires}: 2 $\textbf{LAMBDAS}$ and 2 $\textbf{DEF}$ - ($A_0$, $V_0$) in \hyperref[sec:control_file]{\inlinecode{control.txt}} \\
+ 
+\label{dcg}
 The DCG functional can be used to simulate the effect of a locally different Gaussian bending modulus $\overline{\kappa}$ and the Gaussian curvature $K$. The extended functional can be expressed as
  \begin{equation}
  F_{DCG} = F_{DCH} + \int_{Surf.} \overline{\kappa}K  \mathrm{d}A.
@@ -406,19 +509,16 @@ The modulus $\overline{\kappa}$ is usually negative and very hard to measure, so
     Note, that this only makes sense if $\overline{\kappa}$ is highly inhomogeneous, as otherwise the Gauss-Bonnet theorem will turn the integral into a topological constant. If your system has an open boundary, you should choose a Bonnet edge energy term in addition to this functional. 
 \end{tcolorbox}
 
-\noindent
-\textbf{Requires}: 2 $\textbf{LAMBDAS}$ and 2 $\textbf{DEF}$  \\
-\noindent \\
-\vspace{0.2 cm} \\
 % Firstly, we note that $V$ can be obtained from the divergence theorem using the spatial coordinate $\mathbf{r}$ as \begin{equation}
 %  V = \frac{1}{3} \int_{Vol} \nabla \cdot {\vec{r}} \D{V} =  \frac{1}{3} \int_{Surf.}   \vec{x} \cdot \hat{\vec{n}} \D{A},
 % \end{equation}
 % where $\hat{\vec{n}}$ is the surface unit normal vector as computed from the patch interpolant $\vec{x}$. Therefore, it is sufficient to work with surface integrals to evaluate all of $F$.
 
-\noindent
+\subsubsection{ADE (Area Difference Elasticity)} 
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} ADE} \\
+\textbf{Requires}: 3 $\textbf{LAMBDAS}$ and 3 $\textbf{DEF}$ ($A_0$, $V_0$, $M_0$) in \hyperref[sec:control_file]{\inlinecode{control.txt}} \\
 
-\noindent
-\textbf{ADE (Area Difference Elasticity):} 
+\label{sec:ade}
 This functional corresponds to triple constraint Helfrich energy, where the constraints are defined for the area, volume, and the integrated mean curvature. This enables simulations of membranes with different global areas on each leaflet. The extended ADE-like functional is like the DCH functional, but with an additional restraint.
 
 \begin{equation}
@@ -432,18 +532,47 @@ Here the area difference between leaflets $\Delta A$ and the bilayer thickness $
 \end{equation}
 This is the result of a truncated expansion, for details see \cite{PhysRevE.49.5389}. The ADE model allows to account for the fact, that in a finite thickness curved bilayer the negatively curved leaflet has a smaller area than the postively curved apposed leaflet.  \\
 \noindent
-\vspace{0.2 cm} \\
-\textbf{Requires}: 3 $\textbf{LAMBDAS}$ and 3 $\textbf{DEF}$ ($A_0$, $V_0$, $M_0$)\\
-\noindent \\
-\vspace{0.2 cm} \\
 
-All of the above mentioned functionals have been implemented in addition to the standard Helfrich energy as described in eq. 1. 
 
+\subsubsection{DGO (Double Constraint Osmotic)}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} DGO} \\
+\textbf{Requires}: 2 $\textbf{LAMBDAS}$ and 2 $\textbf{DEF}$ ($A_0$, $V_0$) in \hyperref[sec:control_file]{\inlinecode{control.txt}}\\
+
+ \label{sec:dgo}
+Uses osmostic pressure for global volume constraint. Similar in essence to `DCG` but with different normalization to make the $\lambda$s independent of mesh dimension).
+$$F=F_H+\frac{\lambda_0}{2}\frac{(A-A_0)^2}{A_0}+\lambda_1\left[(V-V_0)-V_0\ln{\frac{V}{V_0}}\right]
+$$
+Note that physically $\lambda_1=cRT$ where $c$ is the initial concentration of medium inside the membrane. The pressure-volume work may be derived from the following form:
+\begin{align}
+    dE/dV = \Delta p &= (p_\text{ext}-p) \\
+    \int_{E_0}^{E}dE &=\int_{V_0}^{V}(p_{ext}-p)dV \\
+    \implies E-E_0 &= c_0RT\int_{V_0}^{V}(1-\frac{V_0}{V})dV=c_0RT(\Delta V-V_0\ln{\frac{V}{V_0}})
+\end{align}
+where $p_\text{ext}=p_\text{int}=c_0RT$ initially.
+
+\subsubsection{CYL (Double Constraint Cylindrical)}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} CYL} \\
+\textbf{Requires}: 3 \textbf{LAMBDAS} (for $A$, $V$, Threshold radius for Cylindrical Potential) and 2 $\textbf{DEF}$ ($A_0$, $V_0$) in \hyperref[sec:control_file]{\inlinecode{control.txt}}\\
+
+\label{sec:cyl}
+Variant of \hyperref[sec:dch]{DCH}. Cylindrical Potential takes effect when facets go outside the threshold radius.
+
+\subsubsection{SPH (Double Constraint Spherical)}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} SPH} \\
+\textbf{Requires}: 3 \textbf{LAMBDAS} (for $A$, $V$, Threshold radius for Spherical Potential) and 2 $\textbf{DEF}$ ($A_0$, $V_0$) in \hyperref[sec:control_file]{\inlinecode{control.txt}}\\
+
+\label{sec:sph}
+ Variant of \hyperref[sec:dch]{DCH}. Spherical Potential takes effect when facets go outside the threshold radius.
+
+\vspace{0.3 cm}
 \subsection{Edge Terms}
 Edge terms are disabled by default, however they can be added at the command line level. The program will then proceed to detect the boundaries of the given mesh and add the Edge terms to it. It will report the number of edges found.
-\noindent \\
-\vspace{0.2 cm} \\
-\textbf{TAU (Line Tension):} 
+
+\subsubsection{TAU (Line Tension):}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} [energy] TAU} \\
+\textbf{Requires}: Add \inlinecode{[faceid] tau [value]} in \hyperref[sec:props_file]{\inlinecode{props.txt}}; use \inlinecode{S DomainTension 1} in \hyperref[para:domain_tension]{\inlinecode{control.txt}}. \\
+
+\label{tau}
 This is the simplest term to add, a line integral along the detected mesh boundaries $Gamma$ is added to the existing energy $F_A$:
 
 \begin{equation}
@@ -456,9 +585,11 @@ here the line tension is $\tau$ and $\mathrm{d} \ell$ is the line element. This 
    The line tension will try to shrink the membrane edge, but the boundary is at present not being automatically remeshed, so there is a natural limit to the amount the edge can shrink due to the penalties controlling triangle quality and area. 
 \end{tcolorbox}
 
-\noindent \\
-\vspace{0.2 cm} \\
-\textbf{BNE (Bonnet Edge):} 
+\subsubsection{BNE (Bonnet Edge):} 
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} [energy] BNE} \\
+\textbf{Requires}: Add \inlinecode{[faceid] tau [value]} in \hyperref[sec:props_file]{\inlinecode{props.txt}}; use \inlinecode{S DomainTension 1} in \hyperref[para:domain_tension]{\inlinecode{control.txt}}. \\
+
+\label{bne}
 This term is necessary for the use of the Gauss-Bonnet theorem, a line integral along the detected mesh boundaries $\Gamma$ is added to the existing energy $F_A$:
 
 \begin{equation}
@@ -481,38 +612,189 @@ here the line tension is $\tau$ and $\mathrm{d} \ell$ is the line element and $\
 % where, $\gamma$ represents the surface tension and can be obtained from the Elastic Young's Equation.
 %------------------------------------------------------
 \subsection{Lipid Mixing}
+\label{sec:lipid_mixing}
+\textbf{USEAGE:} \inlinecode{./organl \{meshfile.obj\} [energy] LIP [edge_term]} \\
+\textbf{Requires}: Add \inlinecode{[faceid] [lipid] [value]} in \hyperref[sec:props_file]{\inlinecode{props.txt}}.\\
 
 Lipid mixing can be combined with all energy functionals. It enters the energy in two ways: Firstly, on each face, the values for $\kappa, J_s, A_0$ are computed from the lipid compositions. Secondly, the entropy of the lipid mixture on each face is computed using ideal mixing (see the manuscript). $A_0$ are simply summed up from the lipid raw numbers
 Finally, a set of special \textit{tricks} are implemented. 
+
+\subsubsection{Mock proteins}
+\label{sec:mock_proteins}
+\textbf{Requires}: Add the protein mimic in \hyperref[sec:lipid_file]{\inlinecode{lipids.txt}} with \inlinecode{APL -1}.\\
+Add \hyperref[sec:mock_peptide_file]{\inlinecode{[protein_name].txt}} in the cwd.\\
+
+Mock proteins (or Protein Mimics) are treated as special lipids that override the local membrane properties ($J_s$, $\kappa$, $E_{bind}$) of the face they occupy. They move in integer numbers and can induce local curvature and rigidity changes based on their interaction with the surrounding lipid matrix.
+
+\noindent
+\textbf{Coverage and Penalty:}
+The protein coverage fraction $\phi_P$ on a face is calculated as:
+\begin{equation}
+    \phi_P = \frac{\sum_{i \in Proteins} N_i A_i}{A_0}
+\end{equation}
+where $N_i$ is the number of proteins of type $i$, $A_i$ is their area coverage parameter, and $A_0$ is the face equilibrium area.
+If the total coverage exceeds 1 ($\sum \phi_P > 1$), a large penalty energy \inlinecode{P_COVER_PENAL} (default 1000 $kT$) is applied to the face.
+
+\noindent
+\textbf{Property Mixing:}
+The effective properties of the face are calculated by mixing the lipid contributions with the protein interactions. Let $\phi_L$ be the area fraction of lipids.
 \begin{itemize}
-    \item Mock proteins. These "proteins" override the $J_s$ value on a face. When they move, they more in integer numbers.
-    \item Mock charges, which confer a penalty of $q_{tot}^2$. $q_tot$ is computed by summing lipid and protein charges.
+    \item \textbf{Spontaneous Curvature ($c_0$)}:
+    \begin{equation}
+        c_{0, tot} = (1-\phi_{P})c_{0, lip} + \sum_{p \in P} \sum_{l \in L} \frac{N_p A_p}{A_0} \phi_l C_{pl}
+    \end{equation}
+    where $C_{pl}$ is the spontaneous curvature interaction parameter between protein $p$ and lipid $l$.
+    
+    \item \textbf{Bending Rigidity ($\kappa$)}:
+    The rigidity acts as a harmonic mean of the components:
+    \begin{equation}
+        \frac{1}{\kappa_{tot}} = (1-\phi_{P})\frac{1}{\kappa_{lip}} + \sum_{p \in P} \sum_{l \in L} \frac{N_p A_p}{A_0} \phi_l \frac{1}{K_{pl}}
+    \end{equation}
+    where $K_{pl}$ is the rigidity interaction parameter.
+    
+    \item \textbf{Binding Energy ($E_{bind}$)}:
+    \begin{equation}
+        E_{bind} = \sum_{p \in P} N_p \sum_{l \in L} \phi_l E_{pl}
+    \end{equation}
+    where $E_{pl}$ is the binding energy parameter between protein $p$ and lipid $l$.
 \end{itemize}
-These latter details are not meant as serious descriptions of proteins or electrostatics, but as stubs. modifying lipid.hpp quite easily allows to add arbitrary functionality. The use of lipid mixing requires specifying lipid properties in (lipids.txt) and lipid populations in (props.txt).
+
+\subsubsection{Mock charges}
+Confer a penalty of $q_{\text{tot}}^2$. $q_\text{tot}$ is computed by summing lipid and protein charges. \\
+
+These details allow for "arbitrary" functionality additions via `lipid.hpp`. The use of lipid mixing requires specifying lipid properties in \inlinecode{lipids.txt} and lipid populations in \inlinecode{props.txt}.
 \begin{tcolorbox}[colback=orange!5!white,colframe=orange!75!black,title=Clarification]
 While the lipid composition automatically defines an equilibrium area A$_0$, on each face, it is up to the user to make sure that this value makes sense and does not contradict global restraints. Also, $K_{A,i}$ needs to be reasonably tight. Otherwise, the effect will be equivalent to large "global composition fluctuations".
 \end{tcolorbox}
 
+\subsubsection{Effective Lipid Bilayer Model}
+\label{sec:effective_lipid}
+
+\textbf{USEAGE:} Set \inlinecode{S EffectiveLipidModel 1} in \hyperref[sec:control_file]{\inlinecode{control.txt}}. \\
+\textbf{Requires:} Lipid mixing enabled and appropriately defined. \\
+
+This model maps the properties of a lipid bilayer to a single effective surface. It accounts for the coupled deformations of the two monolayers. The effective moduli and spontaneous curvatures are derived from the properties of the individual leaflets.
+
+The effective bilayer properties\cite{gausska} are calculated as follows:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{Symbol} & \textbf{Expression} & \textbf{Consistency (Sym)} \\
+\midrule
+$\kappa^b$ 
+  & $\kappa_{\text{out}} + \kappa_{\text{in}}$
+  & $2\kappa$ \\
+
+$c^b$
+  & $(\kappa_{\text{out}}c_{\text{out}} - \kappa_{\text{in}}c_{\text{in}})/\kappa^b$
+  & $0$ \\
+
+$\bar{\kappa}^b$
+  & $\bar{\kappa}_{\text{sum}} - 2\delta(\kappa_{\text{out}}c_{\text{out}} + \kappa_{\text{in}}c_{\text{in}})$
+  & $2\bar{\kappa} - 4\delta(\kappa c)$ \\
+
+$C_{\text{mix}}$
+  & $2\delta(\kappa_{\text{out}} - \kappa_{\text{in}})$
+  & $0$ \\
+
+$f_\mathrm{frustration}$
+  & $\frac{1}{2}(\kappa_{\text{out}}c_{\text{out}}^2 + \kappa_{\text{in}}c_{\text{in}}^2)$
+  & $\kappa c^2$ \\
+\bottomrule
+\end{tabular}
+\caption{Effective properties of the lipid bilayer. In the symmetric limit, $\kappa_{\text{out}}=\kappa_{\text{in}}=\kappa$ and $c_{\text{S}}=c_{\text{in}}=c$.}
+\label{tab:effective_bilayer}
+\end{table}
+
+Where $\delta$ is the distance between the neutral surface of the monolayer and the bilayer midplane, and subscripts 'out' and 'in' refer to the outer and inner leaflets respectively. Note that $f_\mathrm{frustration}$ is an energy density term added to the total energy via \inlinecode{Ebind}. The cross term $C_\text{mix} H K$ is evaluated when using the DGO energy functional with \inlinecode{EffectiveLipidModel}; for non-DGO functionals, $C_\text{mix}$ is neglected with a warning.
+
+\subsection{Interaction Potentials}
+\label{sec:interactions}
+
+Interaction potentials allow for specific non-bonded or bonded interactions between faces of the mesh.
+All interactions require the following in \hyperref[sec:props_file]{\inlinecode{props.txt}}:
+\begin{itemize}
+    \item \inlinecode{Interacting 1} (to enable)
+    \item \inlinecode{Int_type [type]} (integer ID of the potential)
+    \item \inlinecode{Int_id [id]} (row index in \hyperref[sec:interaction_file]{\inlinecode{interaction.txt}})
+\end{itemize}
+
+\subsubsection{FFLJ (Lennard-Jones Dummy):}
+\noindent
+\textbf{USEAGE:} \inlinecode{Int_type 1}\\
+\textbf{Requires:} $\epsilon$, $\sigma$ in \hyperref[sec:interaction_file]{\inlinecode{interaction.txt}}. \\
+
+\label{fflj}
+This potential implements a discrete 9-point Lennard-Jones interaction between the vertices of two interacting triangles $T_1$ and $T_2$. It is computationally cheaper than surface integrals but mesh-dependent.
+
+\begin{equation}
+    E_{FFLJ} = \sum_{i \in T_1} \sum_{j \in T_2} 4\epsilon_{ij} \left[ \left(\frac{\sigma_{ij}}{r_{ij}}\right)^{12} - \left(\frac{\sigma_{ij}}{r_{ij}}\right)^6 \right]
+\end{equation}
+
+where $r_{ij}$ is the distance between vertex $i$ of the first face and vertex $j$ of the second. The parameters follow Lorentz-Berthelot mixing rules: $\epsilon_{ij} = \sqrt{\epsilon_1 \epsilon_2}$ and $\sigma_{ij} = (\sigma_1 + \sigma_2)/2$, where the single indices refer to the parameters defined for the respective faces found in \inlinecode{interaction.txt}.
+
+\subsubsection{SLJ (Surface Lennard-Jones):}
+\noindent
+\textbf{USEAGE:} \inlinecode{Int_type 2}\\
+\textbf{Requires:} $\epsilon$, $\sigma$ in \hyperref[sec:interaction_file]{\inlinecode{interaction.txt}}. \\
+
+\label{slj}
+This potential calculates the interaction energy by integrating the Lennard-Jones potential over the surfaces of the two interacting triangles $S_1$ and $S_2$. This provides a mesh-independent interaction.
+
+\begin{equation}
+    E_{SLJ} = \int_{S_1} \int_{S_2} 4\epsilon_{ij} \left[ \left(\frac{\sigma_{ij}}{r}\right)^{12} - \left(\frac{\sigma_{ij}}{r}\right)^6 \right] \mathrm{d}A_1 \mathrm{d}A_2
+\end{equation}
+
+where $r = | \mathbf{r}_1 - \mathbf{r}_2 |$ is the distance between points on the surfaces. $\epsilon_{ij}$ and $\sigma_{ij}$ are mixed as in \hyperref[fflj]{FFLJ}. Note: Self-interaction (same \inlinecode{Int_id}) is explicitly disabled for this potential to avoid singularities.
+
+\subsubsection{DBYSR9 (Debye Potential with R9):}
+\noindent
+\textbf{USEAGE:} \inlinecode{Int_type 12}\\
+\textbf{Requires:} $\epsilon_r$ (permittivity), $\epsilon_{LJ}$, $\sigma_{LJ}$ (via $\sigma_{LJ}^6$), $\lambda_D$ (Debye length) in \hyperref[sec:interaction_file]{\inlinecode{interaction.txt}}. \\
+
+\label{dbysr9}
+This potential models the interaction between surfaces with surface charge densities $\sigma_{q1}, \sigma_{q2}$. It switches behavior based on the presence of the "R9" property (a specific peptide tag).
+If R9 is absent ($R9=0$), it acts as a screened electrostatic potential (Debye-Hückel):
+
+\begin{equation}
+    E_{Debye} = C \int_{S_1} \int_{S_2} \frac{\sigma_{q1} \sigma_{q2}}{\epsilon_r r} e^{-r/\lambda_D} \mathrm{d}A_1 \mathrm{d}A_2
+\end{equation}
+
+where $C$ is a prefactor ($ \approx 55.7$ in internal units corresponding to $e^2/4\pi\epsilon_0 k_B T$ at 300K).
+
+If R9 is present ($R9 \neq 0$), the interaction switches to a pure attractive Lennard-Jones form to simulate specific binding:
+
+\begin{equation}
+    E_{R9} = \int_{S_1} \int_{S_2} 4\epsilon_{LJ} \left[ \left(\frac{\sigma_{LJ}}{r}\right)^{12} - \left(\frac{\sigma_{LJ}}{r}\right)^6 \right] \mathrm{d}A_1 \mathrm{d}A_2
+\end{equation}
+
+Note: The charges $\sigma_{q}$ are derived from the \inlinecode{Charge} and \inlinecode{_Charge} lipid properties divided by the triangle area.
+
 \section{Input Files}
+\label{sec:input_files}
 
 To initiate and control simulations, the following files are required or supported:
 
 \textbf{Required}
 \begin{itemize}
-\item \textbf{Mesh file (.obj):} Represents the biomembrane as a triangular mesh. While equilateral triangles are preferred, the code can accommodate various mesh geometries.
+\item \hyperref[mesh_file]{\textbf{Mesh file (.obj)}:} Represents the biomembrane as a triangular mesh. While equilateral triangles are preferred, the code can accommodate various mesh geometries.
 
-\item \textbf{Membrane properties file (props.txt):} Contains the properties of the mesh and (optionally) lipid populations for each leaflet. The props file allows to map additional information to mesh faces.
+\item \hyperref[sec:props_file]{\textbf{Membrane properties file (props.txt)}:} Contains the properties of the mesh and (optionally) lipid populations for each leaflet. The props file allows to map additional information to mesh faces.
 
-\item \textbf{Simulation control file (control.txt):} Contains the simulation run parameters that control the simulation process.
+\item \hyperref[sec:control_file]{\textbf{Simulation control file (control.txt)}:} Contains the simulation run parameters that control the simulation process.
 \end{itemize}
 
-If these files are not present, the simulation will not start.
+If the above files are not present, the simulation will not start.
 
 \textbf{Optional}
 \begin{itemize}
-\item \textbf{Blocks file (blocks.txt):} Contains information about the (boundary) constraints for the mesh file  offering a means to define and manipulate boundary conditions.
+\item \hyperref[sec:block_file]{\textbf{Blocks file (blocks.txt)}:} Contains information about the (boundary) constraints for the mesh file  offering a means to define and manipulate boundary conditions.
 
-\item \textbf{Lipid file (lipids.txt):} Contains the definition and parameters of the lipids used in simulations. This file is required only for the simulations involving lipid mixing. It will be ignored otherwise.
+\item \hyperref[sec:lipid_file]{\textbf{Lipid file (lipids.txt)}:} Contains the definition and parameters of the lipids used in simulations. This file is required only for the simulations involving lipid mixing. It will be ignored otherwise.
+
+\item \hyperref[sec:interaction_file]{\textbf{Interaction file (interaction.txt)}:} Contains the parameters for the interaction potentials. Required only if interactions are enabled in \inlinecode{props.txt}.
 
 \end{itemize}
 
@@ -525,6 +807,10 @@ The reader is advised to simply read these scripts. Equilibrium angles can be ge
 built together with organl. 
 
 \subsection{Mesh file}
+\textbf{File Name}: \inlinecode{[meshfilename].obj} \\
+
+
+\label{mesh_file}
 Mesh files have to be given in the Wavefront OBJ mesh file format (see e.g. \href{https://en.wikipedia.org/wiki/Wavefront_.obj_file}{here}). They can be generated using software such as Meshlab, Gmsh, and Blender, saving the 3D object in the .obj file format. Only a subset of this format is implemented. The obj file should adhere to a specific structure, organized as follows:
 
 \begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]  % setting the frame and background color to lighter cream
@@ -579,12 +865,15 @@ The mesh file represents the geometry and topology of the biomembrane. It uses s
 % This format ensures that the mesh file is correctly structured, making it compatible with various software applications and rendering engines for visualization and simulation purposes. 
 
 \subsection{Membrane Properties File (props.txt)}
+\textbf{File Name}: \inlinecode{props.txt} \\
+
+\label{sec:props_file}
 The props.txt file is used for defining face membrane properties, such as the number and type of lipids, or the equilibrium area. Important properties that should be supplied for each simulation and face are \begin{enumerate}
     \item A0 (equilibrium area per triangle)
     \item kappa (bending rigidity, $\kappa$)
     \item An0, An1, An2 (equilibrium angles of each triangle)
 \end{enumerate}
-However, any key can be used and consequently, it is possible to add arbitrary numerical data on the faces. Such data, could be e.g. the number of lipids of a certain type.
+However, any key can be used and consequently, it is possible to add arbitrary numerical data on the faces. Such data, could be e.g. the number of lipids of a certain type. Refer section \ref{customtools} for custom codes to generate this.
 
 \subsubsection*{Setting Face Properties:}
 There are two methods for defining lipid proportions within the props file:
@@ -660,6 +949,16 @@ This file includes the distribution of lipids between leaflets, indicated by the
 \textbf{c0:} Spontaneous curvature $J_s$ ($nm^{-1}$). This value can be set locally. The default is zero. It is recommended to use lipid mixing with inhomogeneous $c_0$ as remeshing will lead to travelling faces (we will implement Edge Blockades soon).
 
 \noindent
+\noindent
+\textbf{Interacting}: [0 or 1]. master switch to turn on/off interactions for this face.
+
+\noindent
+\textbf{Int\_type}: Integer ID of the interaction type (e.g., 12 for DBYSR9). See Section \ref{sec:interactions}.
+
+\noindent
+\textbf{Int\_id}: Integer ID pointing to the parameter row in \inlinecode{interaction.txt}.
+
+\noindent
 \textbf{An0, An1, and An2:} Define the angles of each triangle, ensuring the quality of triangles within the simulation. These angles can be generated for example follows:
 \begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]  % setting the frame and 
 \begin{verbatim}
@@ -701,6 +1000,9 @@ python3 addfacemanip.py rbc.obj c0 10 'x>0'
 will generate output compatible with props.txt that sets c0 to 10 for all faces whose vertices have x coordinates larger than 0 in the file rbc.obj.
 
 \subsection{Control file}
+\textbf{File Name}: \inlinecode{control.txt} \\
+
+\label{sec:control_file}
 The control.txt file set the control parameters of the simulations, such as the number of steps, temperature etc. It is thus necessary to pay attention to it.
 % The codes within the simulation employ a double constraint energy approach, where two constraints and two force constants are defined. For example, one constraint can be set for Total Area (DEF 0), and another for Volume (DEF 1). Additionally, two force constants, denoted as LAMBDA 0 and LAMBDA 1, are utilized in the simulation.
 
@@ -792,6 +1094,15 @@ a Alexander moves are interlaced with other moves on the mesh for the number of 
 \noindent
 \textbf{Beta:} The inverse temperature $\frac{1}{kT}$ to be used in the MC algorithm. Default is 1.
 
+\noindent
+\textbf{EffectiveLipidModel} Switches on the effective lipid bilayer model described in Sec. \ref{sec:effective_lipid}. Default is 0 (false).
+
+\noindent
+\textbf{DomainTension} \label{para:domain_tension} Includes domain tensions for closed domains generated using \hyperref[sec:blockfile]{blocks}. Use together with \hyperref[tau]{TAU} or \hyperref[bne]{BNE}.
+
+\noindent
+\textbf{MeanCurvCorrectn} Adds correction terms to mean curvature calculation to improve accuracy drastically at the expense of additional computation time. (Beta stage!)
+
 \subsubsection{Energy Settings E}
 
 \noindent
@@ -810,7 +1121,13 @@ The Alexander move is separately handled in remeshing and will not have a stepsi
 Defaults depend on the type of MC step.\\
 \noindent
 Comments can be added using the \# sign, as shown in the example.
+
+
 \subsection{Lipid file}
+\textbf{File Name}: \inlinecode{lipids.txt} \\
+
+
+\label{sec:lipid_file}
 The "lipids.txt" file contains the names and paramaters of lipids. Only lipids defined in this file, will be interpreted correctly in the "props.txt" file. 
 
 \noindent
@@ -854,9 +1171,35 @@ each line in the file defines a specific lipid, and within that line, the follow
 Setting the APL to -1 defines the label as a protein mimick.
 Setting a charge leads to the charge interaction penalty. It is currently recommended not to use charges.
 \end{tcolorbox}
-\noindent
+
+\subsubsection{Mock Peptide File Format}
+\label{sec:mock_peptide_file}
+This file defines the interaction parameters of a specific protein with all defined lipids.
+\textbf{Requirement}: The files must be named \inlinecode{[ProteinName].txt}.
+\textbf{Important}: The ordering of values in the interaction matrices (lines 2-4) \textbf{MUST} match the order of lipids defined in \inlinecode{lipids.txt}.
+
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]  % setting the frame and background color to lighter cream
+\begin{verbatim}
+# Peptide Name Coverage_Area Charge(Optional)
+# interaction_c0     (row of values for each lipid)
+# interaction_kappa  (row of values for each lipid)
+# interaction_Ebind  (row of values for each lipid)
+R9 12.3 1
+-0.25 -0.3 -0.04 ...
+13.6 16.25 10.88 ...
+-32.3 -10.1 -8.08 ...
+\end{verbatim}
+\end{mdframed}
 
 \noindent
+\textbf{Line Definitions}:
+\begin{itemize}
+    \item \textbf{Line 0}: Protein Name, Area Coverage per protein ($nm^2$), and optional Charge (integer).
+    \item \textbf{Line 1}: $C_{pl}$ - Spontaneous curvature interaction parameters ($nm^{-1}$).
+    \item \textbf{Line 2}: $K_{pl}$ - Bending rigidity interaction parameters ($kT$). Note: Code uses the inverse ($1/K$) for mixing, so input the rigidity value itself.
+    \item \textbf{Line 3}: $E_{pl}$ - Binding energy parameters ($kT$).
+\end{itemize}
+
 \subsubsection*{Dummy Variables}
 \noindent
 The following parameters will be read in but are not currently used. \hl{Not yet implemented.}
@@ -874,9 +1217,29 @@ The following parameters will be read in but are not currently used. \hl{Not yet
 % \end{itemize}
 
 
-\subsection{Blocks file}
-The blocks.txt file is used to freeze parts of the simulation, or mesh respectively. 
+\subsection{Interaction File}
+\textbf{File Name}: \inlinecode{interaction.txt} \\
+\label{sec:interaction_file}
 
+Required when using Interaction Potentials. This file defines the parameters for the interactions referenced by \inlinecode{Int_id} in \inlinecode{props.txt}.
+The file format relies on rows of space-separated values. The row number (0-indexed) corresponds to the \inlinecode{Int_id}.
+
+\begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]
+\begin{verbatim}
+# Interaction_id | Parameters
+# For DBYSR9 (Type 12): permitivity , epsilon_LJ, sigma_LJ, Debye Length
+1 78 0.0896 4.45 17.7831
+2 78 0.1 5.0 10.0
+\end{verbatim}
+\end{mdframed}
+Note: The specific parameters required depend on the \inlinecode{Int_type} chosen.
+
+\subsection{Blocks file}
+\textbf{File Name}: \inlinecode{blocks.txt} \\
+
+
+\label{sec:block_file}
+The blocks.txt file is used to freeze parts of the simulation, or mesh respectively. Each line in the file corresponds to a vertex or normal in the mesh, the indexing begins at 0. Appearance in this file results in freezing of the mentioned coordinate. Refer section \ref{customtools} for custom codes to generate this.
 \noindent
 An example of a "blocks.txt" file is given below:
 \begin{mdframed}[backgroundcolor=lightgray, linecolor=lightgray]  % setting the frame and background color to lighter cream
@@ -893,8 +1256,7 @@ Edge 131 155
 \end{verbatim}
 \end{mdframed}
 
-\noindent
-Each line in the file corresponds to a vertex or normal in the mesh, the indexing begins at 0. Appearance in this file results in freezing of the mentioned coordinate. 
+ 
 
 \noindent
 \textbf{Vertex:} This keyword indicates the blockade of a vertex, followed by two numbers. The first is the index of the vertex to be blocked. The second is the component of the cartesian vertex position vector to be blocked. For example the first line in the given excerpt of a file freezes the x coordinate of the first vertex of the mesh (with index 0), the second line freezes the y component etc.
@@ -938,6 +1300,7 @@ This tool has to be compiled separately from autobound.cpp in the source directo
 
 % The code offers several advanced features to provide flexibility and control over the simulations. Some of the advanced usage of codes are listed below.
 \section{Output Files}
+\label{sec:output_files}
 
 \textbf{Final Output}:
 At the end of the simulation, the simulation tool generates several output files completion of the simulation:
@@ -1063,9 +1426,45 @@ The \textsc{OBJ} files created by the program can also be visualized in paraview
 inside \textsc{gnuplot}. For more information see the respective software documentations of these tools.
 
 % \section{Advanced Usage}
+\section{Complementary tools}
+\label{customtools}
+This section categorizes custom-made codes according to their relevance at different stages of the simulation:
+\subsection{Initialization}
+Useful for generating mesh and other input files:
+\subsubsection{\inlinecode{genPropsAndBlocks.py}}
+May be used to generate data for \inlinecode{props.txt} and \inlinecode{blocks.txt}. 
+\begin{quote}
+    Usage: Copy this file and run \inlinecode{python genPropsAndBlocks.py} in the directory containing the relevant .obj file.
+\end{quote} 
+Onscreen prompts should guide you the through various steps.
 
+\subsubsection{\inlinecode{vtuAnalyser<version>.py}}
+May be used to extract .obj file from .vtu files.
+\begin{quote}
+    Usage: Uncomment the relevant part towards the end of the code, update the filename and run \inlinecode{python vtuAnalyser4.5.py}
+\end{quote} 
+\subsection{Analysis}
+Maybe useful for post simulation analysis.
+
+\subsubsection{\inlinecode{vtuAnalyser<version>.py}}
+\textbf{USEAGE}: Copy to file to the working directory and run \\ \inlinecode{python vtuAnalyser4.5.py  [slice(s)/average(a)/bin_average(ba)} \\ \inlinecode{/mesh_average(m)/ener_export(e):string] [files_to_average_over:int]}.\\
+
+Useful for plotting / extracting the various parameters contained in output .vtu files. The parameters of interest for a x-y density plot should be updated in the code (towards the end of the code). Update the directory path (\inlinecode{inpDirectory:string}) in the code to point towards where the vtu files for processing are contained and \inlinecode{averageOver:int} for the number of files to take average over (Use the python array indexing for the latter. Eg: input \inlinecode{-10} to average over the LAST 10 files.) 
+\begin{itemize}
+    \item \inlinecode{slice} - Generates averaged graphs of localized regions. Selection using a plane (input 3 edge indices) and a non-coplanar point (input 1 edge index) to determine the side of plane of interest. Edge indices may be identified by for eg using \inlinecode{MeasureIt} addon in \inlinecode{Blender}.
+    \item \inlinecode{bin_average} - (\textbf{Beta}) bins the plot against each vtu file and then averages it to preserve correlations and plots Heatmaps. Edit the main code for modification (currently hardcoded for a specific usecase)!
+    \item \inlinecode{mesh_average} - Currently uses ICP \cite{icp_paper} to align and average mesh skeleton.
+    \item \inlinecode{ener_export} - Exports and compiles energy data from \inlinecode{.vtu} files as well as from the \inlinecode{.log} file.
+\end{itemize}
+
+Others snippets:
+\begin{itemize}
+    \item Generate \inlinecode{.obj} file from \inlinecode{.vtu} file. Uncomment the relevant part at the end of the sourcecode.
+    \item Method \inlinecode{writeOutvtuSnippets} may be used to directly replace parts of \inlinecode{CellData} in vtu file with custom data, for eg: with some averaged values or put all to 0. Not integrated into main code but can be easily added with basic python scripting. Check the docs in the sourcecode. 
+\end{itemize}
 
 \section{Tips on Simulation Planning and Execution}
+\label{sec:tips}
 
 \subsection{Basic Strategy}
 \begin{enumerate}

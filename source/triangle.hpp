@@ -1,3 +1,6 @@
+#define NAGATA_PARALLEL 0.9999
+#define NAGATA_EPS1 0.0
+#define NAGATA_EPS2 0.26 // \approx cos (80 deg) + cos (85 deg)
 
 
 bool DostalikHalf(triple *vertex1, triple *vertex2, triple *n1, triple *n2, triple *c1, triple *c2)
@@ -553,3 +556,4 @@ bool NagataTriangle::numgradcol(int col)
 {return true;}
     inline triple phidiff(duple &n1, duple &n2, triple &l,int ent,int nb, double step=1e-5){ triple rv; return rv;}
 #endif
+typedef GNagataTriangle NTriangle;

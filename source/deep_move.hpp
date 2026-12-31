@@ -159,7 +159,7 @@ public:
                          bool accepted=false;
                          int counter=0;
                                     bool first=true;
-            while(!accepted and counter < 20)
+            while(!accepted and counter < MC_STEP_REPEAT_LIMIT)
             {
             VertexEnvProperty *leprop=(VertexEnvProperty *) modprop[i];
             FaceVertexMesh *fv=(FaceVertexMesh *) leprop->parent;
@@ -194,9 +194,9 @@ public:
            retry:
            
 //           newv=oldv;
-            GenNewP((double *) &oldv, (double *) &newv,3);          
+            GenNewP((ttype *) &oldv, (ttype *) &newv,3);          
    //          newv=oldv;
-            memcpy(leprop->content, newv.p, sizeof(double)*3);
+            memcpy(leprop->content, newv.p, sizeof(ttype)*3);
             
             //triple *nv=&((Vertex *) normal->parent)->norm;
            // Build All Normal Vectors;
@@ -220,7 +220,7 @@ public:
              
              if(retcon<10) {retcon++; goto retry;}
              else{             
-               memcpy(leprop->content,(double *) &oldv,sizeof(double)*3);
+               memcpy(leprop->content,(double *) &oldv,sizeof(ttype)*3);
                fv->vertices[leprop->index].norm=oldnorm; first=false;counter++;
                 }       
             }
@@ -251,11 +251,12 @@ public:
                // sumE+=EdgePenalty((NTriangle *) sim->n.col[modnodes[i].at(j)]);
               int index=modnodes[i].at(j);
               if(modnodes[i].at(j) >-1) // Edge penalty in the sense of Nagata triangles
-              {index=sim->n.col[modnodes[i].at(j)]->node_id;
+              {index=sim->n.col[modnodes[i].at(j)]->node_id-offset;
               sumE+=par->DeltaE(index,&collect); //Needs to collect delta of constraints for whole move;
+              cache[j]=index;
               }
               else{
-                 index=modnodes[i].at(j)*-1;
+                 index=(modnodes[i].at(j)-offset)*-1;
               sumE+=par->DExtraE(index);
               cache[j]=-index;
              
@@ -293,7 +294,7 @@ public:
             
              //               cout << " A---------------------------" << endl;
              //  (fv->vertices[leprop->index].pos).print();
-               memcpy(leprop->content,(double *) &oldv,sizeof(double)*3);
+               memcpy(leprop->content,(double *) &oldv,sizeof(ttype)*3);
                fv->vertices[leprop->index].norm=oldnorm;
              //  oldv.print();
                //                            cout << " E---------------------------" << endl;
@@ -387,9 +388,9 @@ public:
                      bool accepted=false;
                                     bool first=true;
                                     int counter =0;
-            while(!accepted and counter < 20)
+            while(!accepted and counter < MC_STEP_REPEAT_LIMIT)
             {
-            double newp[3];newp[0]=0;newp[1]=0;newp[2]=0;
+            ttype newp[3];newp[0]=0;newp[1]=0;newp[2]=0;
             double sumE=0;
           //  Entity *par=sim->Entities[sim->n.parent_entity[modnodes[i].at(0)]]; // One Move one Entity
                 
@@ -400,12 +401,13 @@ public:
                  for(int j=0;j!=modnodes[i].size();j++)
             {
                  if(modnodes[i].at(j) >-1) // Edge penalty in the sense of Nagata triangles
-                 sumE-=edgePenalty((NTriangle *) sim->n.col[modnodes[i].at(j)]);
+                 {sumE-=edgePenalty((NTriangle *) sim->n.col[modnodes[i].at(j)]);
+                 sumE-=sim->id.GetStored(modnodes[i].at(j));}
             }
             
             triple oldn=*nv;
             GenNewP(newp,newp,3);
-            double gamma=0;
+            ttype gamma=0;
             GenNewP(&gamma,&gamma,1);
             triple newn(newp);
             newn=*nv+newn*gamma;
@@ -418,7 +420,8 @@ public:
             // update_coefficients.
             ((Vertex *) normal->parent)->norm=*nv;
              modprop[i]->update();
-             
+             for(int k=0;k!=modnodes[i].size();k++) if(modnodes[i].at(k) >-1) sim->id.UpdateInteractions(modnodes[i].at(k));
+         
              if(*nv * (*nv) < 0.999) allowed=false;
 	    // cout << *nv * (*nv) << endl;
         //    cout << "DEPENDENCY UPDATED" << endl;
@@ -430,14 +433,14 @@ public:
               if(!allowed) break;
                // if(modnodes[i].at(j) >-1) // Edge penalty in the sense of Nagata triangles
                     allowed=allowed and allowAngle((NTriangle *) sim->n.col[modnodes[i].at(j)]);
-                int index=sim->n.col[modnodes[i].at(j)]->node_id;
+                int index=sim->n.col[modnodes[i].at(j)]->node_id-offset;
                 sumE+=par->DeltaE(index,&collect); //Needs to collect delta of constraints for whole move;
                 cache[j]=index;
                 triple t=((NTriangle *) sim->n.col[modnodes[i].at(j)])->mid;
                 }
                 else
                 {
-               int index=modnodes[i].at(j)*-1;
+               int index=(modnodes[i].at(j)-offset)*-1;
                sumE+=par->DExtraE(index);
                cache[j]=-index;
                }
@@ -451,7 +454,9 @@ public:
               for(int j=0;j!=modnodes[i].size();j++)
                 {
                  if(modnodes[i].at(j) >-1) // Edge penalty in the sense of Nagata triangles
-                 sumE+=edgePenalty((NTriangle *) sim->n.col[modnodes[i].at(j)]);
+                 {sumE+=edgePenalty((NTriangle *) sim->n.col[modnodes[i].at(j)]);
+                 sumE+=sim->id.InteractionEnergy(modnodes[i].at(j));
+                 }
                 }
             }
               accepted = AcceptMove(sumE) and allowed; //:wqg NOrmals
@@ -467,6 +472,9 @@ public:
             {
                           ((Vertex *) normal->parent)->norm=oldn;
               modprop[i]->update();
+               for(int k=0;k!=modnodes[i].size();k++) if(modnodes[i].at(k) >-1) sim->id.UpdateInteractions(modnodes[i].at(k));
+         
+             // for(int k=0;k!=modnodes[i].size();k++) sim->id.UpdateInteractions(modnodes[i].at(k));
               first=false;counter++;
              // TestReservation
            //  cout << "CUT" << endl;
@@ -486,6 +494,10 @@ public:
                          // store-=par->SumStored("Energy");
                           
                              par->CacheWrite(cache);
+                                for(int k=0;k!=modnodes[i].size();k++) 
+                {if(modnodes[i].at(k) >-1) // Edge penalty in the sense of Nagata triangles
+                   sim->id.SaveInteraction(modnodes[i].at(k));} // Save Through space energies.
+             
                              #pragma omp critical
                           {
          if(first)

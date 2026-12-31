@@ -6,7 +6,8 @@
 #include <vector>
 #include <list>
 #include <stdlib.h>
-#include <math.h>
+#define _USE_MATH_DEFINES
+#include <cmath>
 #include <memory.h>
 #include <algorithm>
 #include <set>
